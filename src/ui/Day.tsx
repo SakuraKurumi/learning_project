@@ -3,6 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import { addDays, dayKey, relativeDay } from "../data/dates";
 import { type Entry, MEAL_TYPES } from "../data/model";
 import { dayTotals, entryTotals } from "../data/stats";
+import { getStoredAvatar, onAvatarChange } from "../cloud/avatar";
+import * as tcb from "../cloud/tcb";
 import { Button, Icon, MacroBars, MacroLine, Ring } from "./kit";
 import { useLogStore } from "./Log";
 import { go, href } from "./router";
@@ -58,11 +60,38 @@ export function Day({ date }: { date?: string | undefined }) {
   const day = date ?? today;
   const mine = useMemo(() => entries.filter((e) => e.date === day), [entries, day]);
   const totals = useMemo(() => dayTotals(entries, day), [entries, day]);
+  const { cloud } = useApp();
+  // 手机端欢迎区：头像 + 按昵称/用户名的问候
+  const [welcomeAvatar, setWelcomeAvatar] = useState(() => getStoredAvatar());
+  const [welcomeName, setWelcomeName] = useState("");
+  const displayName = welcomeName || cloud.user?.username || "";
+  useEffect(() => {
+    const off = onAvatarChange(() => setWelcomeAvatar(getStoredAvatar()));
+    tcb
+      .fetchMe()
+      .then((info) => setWelcomeName(info?.nickname || ""))
+      .catch(() => {});
+    return off;
+  }, []);
   const estimating = !!log.busy && log.busy !== "保存中…";
 
   return (
     <>
-      {/* 紧凑日期切换行（替代原大标题） */}
+      {/* 手机端欢迎区：头像 + 问候 */}
+      <div className="mb-4 flex flex-col items-center gap-2 sm:hidden">
+        {welcomeAvatar ? (
+          <img src={welcomeAvatar} alt="" className="size-14 rounded-full object-cover" />
+        ) : (
+          <span className="grid size-14 place-items-center rounded-full bg-brand-600 text-xl font-bold text-white">
+            {displayName.slice(0, 1)}
+          </span>
+        )}
+        <p className="text-sm text-stone-300 dark:text-stone-400">
+          {displayName}，今天也要好好吃饭呀
+        </p>
+      </div>
+
+      {/* 紧凑日期切换行 */}
       <div className="mb-4 flex items-center justify-between">
         <div className="flex items-center gap-0.5">
           <a

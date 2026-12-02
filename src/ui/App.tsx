@@ -182,10 +182,19 @@ export function App() {
               </a>
             ))}
           </nav>
+          {/* 手机端：右上角只放设置按钮；账号信息移到首页欢迎区，模型设置在设置页 */}
+          <a
+            href={href({ name: "settings" })}
+            aria-label="设置"
+            title="设置"
+            className="ml-auto flex size-9 items-center justify-center rounded-full text-stone-500 transition hover:bg-stone-200/70 sm:hidden dark:text-stone-400 dark:hover:bg-stone-800"
+          >
+            <Icon name="gear" />
+          </a>
           <button
             type="button"
             onClick={() => setProfileOpen(true)}
-            className="ml-auto flex max-w-[40%] items-center gap-1.5 rounded-full border border-stone-300 py-1 pl-1 pr-2.5 text-xs font-medium text-stone-700 transition hover:border-brand-500 dark:border-stone-700 dark:text-stone-200"
+            className="hidden max-w-[40%] items-center gap-1.5 rounded-full border border-stone-300 py-1 pl-1 pr-2.5 text-xs font-medium text-stone-700 transition hover:border-brand-500 sm:flex dark:border-stone-700 dark:text-stone-200"
             title="个人资料"
           >
             {avatar ? (
@@ -200,7 +209,7 @@ export function App() {
           <a
             href={href({ name: "settings" })}
             aria-current={route.name === "settings" ? "page" : undefined}
-            className="flex max-w-[45%] items-center gap-2 rounded-full border border-stone-300 px-3 py-1 text-xs text-stone-600 transition hover:border-brand-500 dark:border-stone-700 dark:text-stone-300"
+            className="hidden max-w-[45%] items-center gap-2 rounded-full border border-stone-300 px-3 py-1 text-xs text-stone-600 transition hover:border-brand-500 sm:flex dark:border-stone-700 dark:text-stone-300"
             title="AI 设置"
           >
             <span
