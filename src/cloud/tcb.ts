@@ -192,10 +192,12 @@ export async function fetchMe(): Promise<{ uid: string; nickname: string } | nul
   if (!res.ok) return null;
   const body = (await res.json().catch(() => ({}))) as {
     uid?: string;
-    nickname?: string;
+    user_id?: string;
+    name?: string;
   };
-  if (!body?.uid) return null;
-  return { uid: body.uid, nickname: body.nickname ?? "" };
+  const uid = body?.uid || body?.user_id;
+  if (!uid) return null;
+  return { uid, nickname: body.name ?? "" };
 }
 
 /** 修改自己的昵称。 */

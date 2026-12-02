@@ -2,8 +2,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { addDays, dayKey, relativeDay } from "../data/dates";
 import { type Entry, MEAL_TYPES } from "../data/model";
-import { dayTotals, entryTotals, streak } from "../data/stats";
-import { Button, Icon, MacroBars, MacroLine, PageTitle, Ring } from "./kit";
+import { dayTotals, entryTotals } from "../data/stats";
+import { Button, Icon, MacroBars, MacroLine, Ring } from "./kit";
 import { useLogStore } from "./Log";
 import { go, href } from "./router";
 import { useApp } from "./state";
@@ -58,36 +58,25 @@ export function Day({ date }: { date?: string | undefined }) {
   const day = date ?? today;
   const mine = useMemo(() => entries.filter((e) => e.date === day), [entries, day]);
   const totals = useMemo(() => dayTotals(entries, day), [entries, day]);
-  const days = streak(entries, today);
   const estimating = !!log.busy && log.busy !== "保存中…";
 
   return (
     <>
-      <PageTitle
-        title={relativeDay(day, today)}
-        subtitle={
-          days > 1
-            ? `已连续记录 ${days} 天`
-            : day === today
-              ? "记录你吃了什么，AI 帮你估算热量。"
-              : day
-        }
-      >
-        <div className="flex items-center gap-1">
+      {/* 紧凑日期切换行（替代原大标题） */}
+      <div className="mb-4 flex items-center justify-between">
+        <div className="flex items-center gap-0.5">
           <a
-            className="rounded-lg p-2 hover:bg-stone-200 dark:hover:bg-stone-800"
+            className="rounded-lg p-1.5 hover:bg-stone-200 dark:hover:bg-stone-800"
             href={href({ name: "day", date: addDays(day, -1) })}
             aria-label="前一天"
           >
             <Icon name="left" />
           </a>
-          {day !== today ? (
-            <a className="chip" href={href({ name: "day" })}>
-              今天
-            </a>
-          ) : null}
+          <span className="min-w-20 text-center text-sm font-semibold">
+            {relativeDay(day, today)}
+          </span>
           <a
-            className={`rounded-lg p-2 hover:bg-stone-200 dark:hover:bg-stone-800 ${day >= today ? "pointer-events-none opacity-30" : ""}`}
+            className={`rounded-lg p-1.5 hover:bg-stone-200 dark:hover:bg-stone-800 ${day >= today ? "pointer-events-none opacity-30" : ""}`}
             href={href({ name: "day", date: addDays(day, 1) })}
             aria-label="后一天"
             aria-disabled={day >= today}
@@ -95,7 +84,12 @@ export function Day({ date }: { date?: string | undefined }) {
             <Icon name="right" />
           </a>
         </div>
-      </PageTitle>
+        {day !== today ? (
+          <a className="chip" href={href({ name: "day" })}>
+            回到今天
+          </a>
+        ) : null}
+      </div>
 
       <section className="card flex flex-col items-center gap-6 sm:flex-row sm:gap-8">
         <Ring value={totals.kcal} goal={goals.kcal} />
