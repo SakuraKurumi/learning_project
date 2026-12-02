@@ -48,3 +48,11 @@
 - 线上静态版：https://mygo-checkin-d2gt2ayisf7cb9c9d-1546846494.tcloudbaseapp.com
 - 代码仓库：SakuraKurumi/learning_project（MIT，注明二开自 maxgfr/calorie-ai-tracker）
 - 豆包模型：doubao-seed-2-1-lite-260915（Key 在 .env.local，不入库；当前打包进前端）
+
+## 2026-12-02 晚：账号体系 v1 交付（已上线验证）
+
+- 强制登录门禁：未登录显示登录页（App.tsx LoginView），登录一次记住状态（refresh_token 自动续期），退出登录后需重新登录
+- 群友自改昵称：设置页「我的昵称」，走 /auth/v1/user/basic/edit（登录 token 即可，无需二次验证），已实测持久化
+- 群友改密码：平台要求手机/邮箱验证码二次验证，账号未绑定手机邮箱故暂不可行 → 忘记密码由管理员在控制台用户管理处理；后续可给账号补绑邮箱解锁自助改密
+- 管理员应用内建账号：网关 API 无管理端建用户接口（auth.openapi.yaml 已确认），账号创建保留在控制台「身份认证→用户管理→新建用户」
+- 登录响应含 refresh_token（30 天），续期端点 POST /auth/v1/token {grant_type:"refresh_token"}

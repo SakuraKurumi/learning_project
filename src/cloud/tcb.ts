@@ -185,3 +185,24 @@ export async function pushSnapshot(uid: string, snapshot: Snapshot): Promise<voi
     throw new Error(`云端写入失败（HTTP ${res.status}）`);
   }
 }
+
+/** 获取当前用户信息（含昵称）。 */
+export async function fetchMe(): Promise<{ uid: string; nickname: string } | null> {
+  const res = await authedFetch(`/auth/v1/user/me`);
+  if (!res.ok) return null;
+  const body = (await res.json().catch(() => ({}))) as {
+    uid?: string;
+    nickname?: string;
+  };
+  if (!body?.uid) return null;
+  return { uid: body.uid, nickname: body.nickname ?? "" };
+}
+
+/** 修改自己的昵称。 */
+export async function updateNickname(nickname: string): Promise<void> {
+  const res = await authedFetch(`/auth/v1/user/basic/edit`, {
+    method: "POST",
+    body: JSON.stringify({ nickname }),
+  });
+  if (!res.ok) throw new Error(`昵称修改失败（HTTP ${res.status}）`);
+}

@@ -3,6 +3,7 @@ import { ENDPOINT_PRESETS, RESPONSE_LANGUAGES } from "llm-connect";
 import { useLlmSettings } from "llm-connect/react";
 import { useEffect, useRef, useState } from "react";
 import { llm } from "../ai/settings";
+import * as tcb from "../cloud/tcb";
 import { voiceLabel, voiceRoute } from "../ai/voice";
 import { dayKey } from "../data/dates";
 import { applySnapshot, exportSnapshot, STORED_FOR_PAGE } from "../data/db";
@@ -415,7 +416,26 @@ function CloudAccount() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  const [nickname, setNickname] = useState("");
+  const [nickSaved, setNickSaved] = useState(false);
+  const [nickError, setNickError] = useState<string | null>(null);
   const disabled = busy || !username.trim() || !password.trim();
+
+  async function saveNickname() {
+    if (!nickname.trim()) return;
+    setBusy(true);
+    setNickError(null);
+    try {
+      await tcb.updateNickname(nickname.trim());
+      setNickSaved(true);
+      setTimeout(() => setNickSaved(false), 2000);
+    } catch (err) {
+      setNickSaved(false);
+      setNickError(err instanceof Error ? err.message : "昵称修改失败，请稍后重试。");
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <section className="card mt-4 grid gap-3">
@@ -425,6 +445,24 @@ function CloudAccount() {
           <p className="text-sm text-stone-600 dark:text-stone-300">
             已登录 <strong>{cloud.user.username}</strong>，数据自动保存到云端；换手机或清缓存后，用同一账号登录即可恢复。
             {cloud.lastSync ? `上次同步：${new Date(cloud.lastSync).toLocaleString("zh-CN")}。` : ""}
+          </p>
+          <div className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
+            <label className="grid gap-1">
+              <span className="text-xs font-medium text-stone-500 dark:text-stone-400">我的昵称</span>
+              <input
+                className="input"
+                placeholder="给自己起个昵称"
+                value={nickname}
+                onChange={(e) => setNickname(e.target.value)}
+              />
+            </label>
+            <Button variant="secondary" disabled={busy || !nickname.trim()} onClick={() => void saveNickname()}>
+              {nickSaved ? "已保存 ✓" : "保存昵称"}
+            </Button>
+          </div>
+          {nickError ? <Notice tone="error">{nickError}</Notice> : null}
+          <p className="text-xs text-stone-400">
+            修改密码需要绑定手机或邮箱，暂时请联系群主在后台重置。
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <Button
