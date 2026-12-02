@@ -1,94 +1,42 @@
-# calorie-ai-tracker
+# 爱之歌·食记
 
-An AI calorie tracker that runs in your browser. Describe a meal, snap a photo of your plate or
-just say what you ate, and a model of your choice works out the foods, portions, calories and
-macros. Check the estimate, fix it by hand or in plain words ("it was a double portion"), and it
-is logged. Follow each day against your goals and the whole week on a chart, let the AI set your
-daily targets from your profile, and ask a coach that knows what you ate this week. No account,
-no server: your meals stay in your browser.
+一个在浏览器里运行的 AI 饮食记录应用：打字描述、拍照或语音说出你吃了什么，AI 自动估算食物、分量、热量和三大营养素；确认或用一句话修正后即可入账。支持每日热量环、三大营养素进度、每周统计图表、AI 目标推荐，以及了解你本周饮食的 AI 教练。无需注册，数据保存在你自己的浏览器里。
 
-**→ [maxgfr.github.io/calorie-ai-tracker](https://maxgfr.github.io/calorie-ai-tracker/)**
+> 本项目基于 [maxgfr/calorie-ai-tracker](https://github.com/maxgfr/calorie-ai-tracker)（MIT License）二次开发，感谢原作者的优秀工作 ❤️
 
-![A meal described in words, estimated by Claude Haiku 5.5, corrected in plain words, then the day, the week and the coach's answer](docs/demo.gif)
+## 基于原项目的改动
 
-A meal described in words, estimated, then corrected ("it was 3 eggs, not 2"), the day and the
-week, and the coach. Recorded on the live site with Claude Haiku 5.5, answers in French. Also as a
-[video](https://maxgfr.github.io/calorie-ai-tracker/demo.mp4).
+- **全站中文汉化**（界面、示例、AI 回复语言）
+- **接入火山方舟（豆包）**：内置 Doubao 模型预设与自动配置，请求层关闭深度思考（`thinking: disabled`），估算从分钟级提速到秒级
+- **后台估算**：记一餐与 AI 教练的请求在离开页面后继续运行，结果自动保留待确认
+- **拍照入口优化**：拆分「拍照 / 从相册选择」两个独立入口
+- **品牌与主题**：应用更名「爱之歌·食记」，自绘 Logo（奶油底白碗米饭 + 心形热气 + 音符），深色主题定为黑白灰 + 柔和青绿，营养条保留三色区分
+- 界面去冗余：移除演示视频链接等对使用者无信息量的内容
 
-## How it works
+详见 [`DESIGN.md`](DESIGN.md)（界面配色规则与审美决策记录）与提交历史。
 
-1. **Connect a model.** Bring your own key through
-   [llm-connect](https://github.com/maxgfr/llm-models/tree/main/packages/llm-connect): OpenAI,
-   Anthropic, Google, Mistral and every OpenAI-compatible provider of the
-   [llm-models](https://github.com/maxgfr/llm-models) catalog, or a local server (Ollama, LM
-   Studio, Jan). Calls go straight from the browser to the provider.
-2. **Log a meal**, three ways:
-   - **Describe** it: "2 scrambled eggs, a slice of buttered sourdough and a latte".
-   - **Photo**: the picture goes to your model (a vision model), which judges portions against
-     the plate. It is only resized first, so the upload stays small. Text-only models are
-     refused before any request.
-   - **Voice**: the recording goes to your provider too, never processed on the device. A model
-     that hears audio (Gemini, directly or through OpenRouter) gets it as is, in one call that
-     returns the meal and what you said. Otherwise the provider's transcription model (OpenAI,
-     Mistral's Voxtral, Groq) writes it down, and the text goes to your model. Anthropic takes no
-     audio: pick another model for voice, or type.
+## 部署
 
-   The model answers structured JSON, checked with Zod: each food with its portion, kcal,
-   protein, carbs and fat, the meal type, a confidence level and its assumptions. You edit any
-   row, or ask the AI to correct the estimate. With a model that has its provider's web search
-   (Claude, GPT on OpenAI, Gemini), a meal that names a brand, a packaged product or a
-   restaurant dish is looked up on the web first (at most 3 searches), and the estimate uses
-   the official nutrition facts found; generic foods go straight to the food tables.
-3. **Today**: a calorie ring against your goal, macro bars, the meals by type. Browse past days
-   and log for any of them.
-4. **Week**: calories per day against the goal line, daily average, days on target (±10%), days
-   logged, logging streak. Go back week by week.
-5. **Goals**: your profile (sex, age, height, weight, activity, objective, free notes) gives a
-   Mifflin–St Jeor baseline; the AI adjusts it to your notes and your week, within safe bounds,
-   and explains its numbers. Every number stays editable.
-6. **Coach**: a streamed chat grounded in your goals, your week day by day and every meal logged
-   this week, in the language you pick. With a model that has its provider's web search (Claude,
-   GPT on OpenAI, Gemini), the coach searches the web when the question needs it (a product's or
-   a restaurant dish's nutrition, recent guidelines), at most 3 searches per answer, and lists the
-   pages it read under its answer.
-7. **Sync with GitHub** (optional): your data as one JSON file in a repository of yours, so every
-   device you use has it. Create a private repository and a
-   [fine-grained token](https://github.com/settings/personal-access-tokens/new) limited to it
-   with Contents: read and write, then enter both in Settings. The app syncs on start, a moment
-   after each change and when you come back to it. Each device merges before it writes: meals
-   and messages are joined, the latest edit of a meal wins, a deleted meal stays deleted, the
-   latest profile and goals win.
-
-## Privacy
-
-- Meals, photos (as small thumbnails), profile, goals and the coach conversation live in
-  IndexedDB, in your browser. One button deletes them all from this device.
-- The API key is encrypted at rest under a non-extractable WebCrypto key (llm-connect's
-  `secureStorage`), and kept for the tab only unless you choose to remember it. The GitHub token
-  is encrypted the same way (llm-connect's `sealedStore`).
-- The only things sent anywhere are your meal descriptions, photos, recordings and coach
-  questions, to the AI provider you chose, and, when you turn sync on, your data to your GitHub
-  repository. Nothing is analysed on the device. Web searches run on the provider's side, with its
-  own search tool, and are billed by it.
-- The page's Content-Security-Policy allows no inline script and no third-party script. It can
-  connect only to `https:` APIs (your provider, the model catalog) and to local model servers.
-
-Estimates are approximate and this is not medical advice.
-
-## Develop
+纯静态应用，构建产物可直接托管到任意静态网站服务（本项目使用腾讯云 CloudBase 静态网站托管）：
 
 ```bash
-bun install
-bun run dev        # http://localhost:5173/, rebuilt on change
-bun run test       # unit tests: stats, dates, energy, AI calls against a mocked model
-bun run test:e2e   # Playwright: build, then log meals by text and voice against mocked providers
-bun run typecheck
-bun run lint
-bun run build      # dist/, relative paths, ready for any static host
-bun run catalog    # refresh public/models.json, the offline model catalog
+npm install
+npm run build   # 产物在 dist/
 ```
 
-Stack: Bun, Vite, React 19, TypeScript, Tailwind CSS 4,
-[llm-connect](https://www.npmjs.com/package/llm-connect),
-[llm-models](https://www.npmjs.com/package/llm-models), the AI SDK, Zod, idb.
-MIT license.
+## 使用说明
+
+1. 在「设置」中连接一个 AI 模型（支持 OpenAI / Anthropic / Google / Mistral / 本地 Ollama / 任意 OpenAI 兼容接口，自带 API Key，密钥加密存储在本浏览器）；
+2. 「记一餐」用文字、拍照或语音描述吃了什么；
+3. AI 返回估算后核对、修正并保存；
+4. 「本周」查看趋势，「AI 教练」获得基于你记录的建议。
+
+## 数据与隐私
+
+- 所有记录仅保存在你的浏览器（IndexedDB），本仓库与任何服务器均不收集数据
+- 可选：在「设置」中开启 GitHub 同步，将数据备份到你自己的私有仓库
+
+## 致谢与许可
+
+- 原项目：[maxgfr/calorie-ai-tracker](https://github.com/maxgfr/calorie-ai-tracker) —— 界面与全部核心能力均出自原作者
+- 本仓库同样以 [MIT License](LICENSE) 开源，保留原作者版权声明（Copyright (c) 2026 maxgfr）
