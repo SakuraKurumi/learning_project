@@ -15,6 +15,7 @@ import {
   useState,
 } from "react";
 import { llm, loadLlmSettings, savedSettings } from "../ai/settings";
+import * as tcb from "../cloud/tcb";
 import * as db from "../data/db";
 import {
   DEFAULT_GOALS,
@@ -23,7 +24,7 @@ import {
   type Goals,
   type Profile,
 } from "../data/model";
-import { type SyncConfig, syncRepo } from "../data/sync";
+import { type SyncConfig, merge, syncRepo } from "../data/sync";
 
 export interface SyncStatus {
   /** Where the data goes, without the token; null when sync is off. */
@@ -33,7 +34,15 @@ export interface SyncStatus {
   lastSync: number | null;
 }
 
+export interface CloudStatus {
+  user: { uid: string; username: string } | null;
+  syncing: boolean;
+  error: string | null;
+  lastSync: number | null;
+}
+
 const NO_SYNC: SyncStatus = { target: null, syncing: false, error: null, lastSync: null };
+const NO_CLOUD: CloudStatus = { user: null, syncing: false, error: null, lastSync: null };
 
 /** How long after a change the sync waits for the next one. */
 const SYNC_DELAY = 2000;
@@ -46,6 +55,8 @@ interface AppState {
   /** The saved AI settings, when they can call a model. */
   settings: LlmSettings | null;
   sync: SyncStatus;
+  /** 云端账号（CloudBase）：登录后数据自动上云，按账号隔离。 */
+  cloud: CloudStatus;
   /** Goes up each time a sync rewrites the data, for views that read it themselves. */
   revision: number;
   saveEntry(entry: Entry): Promise<void>;
@@ -56,6 +67,9 @@ interface AppState {
   connectSync(config: SyncConfig): Promise<boolean>;
   disconnectSync(): Promise<void>;
   syncNow(): Promise<boolean>;
+  cloudSignIn(username: string, password: string): Promise<boolean>;
+  cloudSignOut(): Promise<void>;
+  cloudSyncNow(): Promise<boolean>;
 }
 
 const Ctx = createContext<AppState | null>(null);
@@ -66,10 +80,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile>(DEFAULT_PROFILE);
   const [goals, setGoals] = useState<Goals>(DEFAULT_GOALS);
   const [sync, setSync] = useState<SyncStatus>(NO_SYNC);
+  const [cloud, setCloud] = useState<CloudStatus>(NO_CLOUD);
   const [revision, setRevision] = useState(0);
   const syncConfig = useRef<SyncConfig | null>(null);
   const running = useRef<Promise<boolean> | null>(null);
   const again = useRef(false);
+  const cloudRunning = useRef<Promise<boolean> | null>(null);
   const llmState = useLlmSettings(llm);
 
   const reload = useCallback(async () => {
@@ -121,34 +137,130 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     Promise.all([reload(), db.loadSync(), loadLlmSettings()])
-      .then(([, saved]) => {
+      .then(async ([, saved]) => {
         if (!saved) return;
         syncConfig.current = saved.config;
         setSync({ ...NO_SYNC, target: saved.config, lastSync: saved.lastSync });
         void syncNow();
       })
       .catch((err) => console.error("calorie-ai-tracker: could not load data", err))
-      .finally(() => setReady(true));
+      .finally(async () => {
+        // 云端账号登录时：开机先合并云端数据，再走自动上云
+        try {
+          const user = await tcb.cloudUser();
+          setCloud({ ...NO_CLOUD, user });
+          if (user) await cloudSyncNow();
+        } catch (err) {
+          console.error("calorie-ai-tracker: cloud boot sync failed", err);
+        }
+        setReady(true);
+      });
   }, [reload, syncNow]);
+
+  const cloudSyncNow = useCallback(async (): Promise<boolean> => {
+    if (cloudRunning.current) return cloudRunning.current;
+    const run = async () => {
+      setCloud((c) => ({ ...c, syncing: true, error: null }));
+      try {
+        const user = await tcb.cloudUser();
+        if (!user) {
+          setCloud(NO_CLOUD);
+          return false;
+        }
+        const local = await db.exportSnapshot();
+        const remote = await tcb.pullSnapshot(user.uid);
+        // 远端为空或不是有效快照（损坏的行）：只上传本地；否则双向合并
+        const usable = !!remote && Array.isArray(remote.entries);
+        const merged = usable ? merge(local, remote) : local;
+        if (usable) await db.applySnapshot(merged);
+        await tcb.pushSnapshot(user.uid, merged);
+        await reload();
+        setRevision((r) => r + 1);
+        setCloud({ user, syncing: false, error: null, lastSync: Date.now() });
+        return true;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        setCloud({ user: tcb.cloudUser(), syncing: false, error: message, lastSync: null });
+        return false;
+      } finally {
+        cloudRunning.current = null;
+      }
+    };
+    cloudRunning.current = run();
+    return cloudRunning.current;
+  }, [reload]);
+
+  const cloudSignIn = useCallback(
+    async (username: string, password: string): Promise<boolean> => {
+      setCloud((c) => ({ ...c, syncing: true, error: null }));
+      try {
+        const user = await tcb.cloudSignIn(username, password);
+        setCloud({ user, syncing: false, error: null, lastSync: null });
+        await cloudSyncNow();
+        return true;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        setCloud((c) => ({ ...c, syncing: false, error: message }));
+        return false;
+      }
+    },
+    [cloudSyncNow],
+  );
+
+  const cloudSignOut = useCallback(async () => {
+    await tcb.cloudSignOut();
+    setCloud(NO_CLOUD);
+  }, []);
+
+  useEffect(() => {
+    Promise.all([reload(), db.loadSync(), loadLlmSettings()])
+      .then(async ([, saved]) => {
+        if (!saved) return;
+        syncConfig.current = saved.config;
+        setSync({ ...NO_SYNC, target: saved.config, lastSync: saved.lastSync });
+        void syncNow();
+      })
+      .catch((err) => console.error("calorie-ai-tracker: could not load data", err))
+      .finally(async () => {
+        // 云端账号登录时：开机先合并云端数据，再走自动上云
+        try {
+          const user = await tcb.cloudUser();
+          setCloud({ ...NO_CLOUD, user });
+          if (user) await cloudSyncNow();
+        } catch (err) {
+          console.error("calorie-ai-tracker: cloud boot sync failed", err);
+        }
+        setReady(true);
+      });
+  }, [reload, syncNow, cloudSyncNow]);
 
   // Sync shortly after each change, and when the app comes back to the foreground.
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let cloudTimer: ReturnType<typeof setTimeout> | undefined;
     const off = db.onChange(() => {
-      if (!syncConfig.current) return;
+      // 云端同步写库触发的变更不回环触发上云
+      if (cloudRunning.current) return;
       clearTimeout(timer);
       timer = setTimeout(() => void syncNow(), SYNC_DELAY);
+      if (cloud.user) {
+        clearTimeout(cloudTimer);
+        cloudTimer = setTimeout(() => void cloudSyncNow(), SYNC_DELAY);
+      }
     });
     const visible = () => {
-      if (document.visibilityState === "visible") void syncNow();
+      if (document.visibilityState !== "visible") return;
+      void syncNow();
+      if (cloud.user) void cloudSyncNow();
     };
     document.addEventListener("visibilitychange", visible);
     return () => {
       off();
       clearTimeout(timer);
+      clearTimeout(cloudTimer);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [syncNow]);
+  }, [syncNow, cloudSyncNow, cloud.user]);
 
   const connectSync = useCallback(
     async (config: SyncConfig) => {
@@ -210,6 +322,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       goals,
       settings,
       sync,
+      cloud,
       revision,
       saveEntry,
       removeEntry,
@@ -218,6 +331,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       connectSync,
       disconnectSync,
       syncNow,
+      cloudSignIn,
+      cloudSignOut,
+      cloudSyncNow,
     }),
     [
       ready,
@@ -226,6 +342,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       goals,
       settings,
       sync,
+      cloud,
       revision,
       saveEntry,
       removeEntry,
@@ -234,6 +351,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       connectSync,
       disconnectSync,
       syncNow,
+      cloudSignIn,
+      cloudSignOut,
+      cloudSyncNow,
     ],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

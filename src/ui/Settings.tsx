@@ -290,6 +290,8 @@ export function Settings() {
         ) : null}
       </section>
 
+      <CloudAccount />
+
       <GitHubSync />
 
       <BackupRestore />
@@ -403,6 +405,78 @@ function BackupRestore() {
         />
       </div>
       {notice ? <Notice tone={notice.startsWith("恢复失败") ? "error" : "info"}>{notice}</Notice> : null}
+    </section>
+  );
+}
+
+/** 云端账号：登录后数据自动上云，按账号隔离（换设备登录即恢复）。 */
+function CloudAccount() {
+  const { cloud, cloudSignIn, cloudSignOut, cloudSyncNow } = useApp();
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const disabled = busy || !username.trim() || !password.trim();
+
+  return (
+    <section className="card mt-4 grid gap-3">
+      <h2 className="font-semibold">云端同步（推荐）</h2>
+      {cloud.user ? (
+        <>
+          <p className="text-sm text-stone-600 dark:text-stone-300">
+            已登录 <strong>{cloud.user.username}</strong>，数据自动保存到云端；换手机或清缓存后，用同一账号登录即可恢复。
+            {cloud.lastSync ? `上次同步：${new Date(cloud.lastSync).toLocaleString("zh-CN")}。` : ""}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              busy={cloud.syncing}
+              onClick={() => void cloudSyncNow()}
+            >
+              立即同步
+            </Button>
+            <Button variant="ghost" disabled={cloud.syncing} onClick={() => void cloudSignOut()}>
+              退出登录
+            </Button>
+          </div>
+          {cloud.error ? <Notice tone="error">同步出错：{cloud.error}</Notice> : null}
+        </>
+      ) : (
+        <>
+          <p className="text-sm text-stone-600 dark:text-stone-300">
+            登录后数据自动保存到云端，换手机、清缓存都不怕。账号请联系群主创建。
+          </p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <input
+              className="input"
+              placeholder="用户名"
+              autoComplete="username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+            />
+            <input
+              className="input"
+              type="password"
+              placeholder="密码"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              busy={busy}
+              disabled={disabled}
+              onClick={() => {
+                setBusy(true);
+                void cloudSignIn(username.trim(), password).finally(() => setBusy(false));
+              }}
+            >
+              登录并启用云同步
+            </Button>
+          </div>
+          {cloud.error ? <Notice tone="error">{cloud.error}</Notice> : null}
+        </>
+      )}
     </section>
   );
 }

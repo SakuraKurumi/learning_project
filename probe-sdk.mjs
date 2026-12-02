@@ -1,0 +1,12 @@
+import cloudbase from '@cloudbase/js-sdk';
+
+const app = cloudbase.init({
+  env: 'mygo-checkin-d2gt2ayisf7cb9c9d',
+  accessKey: 'eyJhbGciOiJSUzI1NiIsImtpZCI6IjBiNzZiYWVkLWY4ZjctNDEzOS1iZWJiLWEyNGE5MGIyZjZhNSJ9.eyJpc3MiOiJodHRwczovL215Z28tY2hlY2tpbi1kMmd0MmF5aXNmN2NiOWM5ZC5hcC1zaGFuZ2hhaS50Y2ItYXBpLnRlbmNlbnRjbG91ZGFwaS5jb20iLCJzdWIiOiJhbm9uIiwiYXVkIjoibXlnby1jaGVja2luLWQyZ3QyYXlpc2Y3Y2I5YzlkIiwiZXhwIjo0MDk5ODg2ODA5LCJpYXQiOjE3OTYyMDM2MDksIm5vbmNlIjoiZjRsbWdsVDJTX09OSFUwNDVPTWdiQSIsImF0X2hhc2giOiJmNGxtZ2xUMlNfT05IVTA0NU9NZ2JBIiwibmFtZSI6IkFub255bW91cyIsInNjb3BlIjoiYW5vbnltb3VzIiwicHJvamVjdF9pZCI6Im15Z28tY2hlY2tpbi1kMmd0MmF5aXNmN2NiOWM5ZCIsIm1ldGEiOnsicGxhdGZvcm0iOiJQdWJsaXNoYWJsZUtleSJ9LCJyb2xlIjoiYW5vbiIsImlzX2Fub255bW91cyI6dHJ1ZSwiYXBwX21ldGFkYXRhIjp7InByb3ZpZGVyIjoiYW5vbnltb3VzIiwicHJvdmlkZXJzIjpbImFub255bW91cyJdfSwidXNlcl9tZXRhZGF0YSI6eyJuYW1lIjoiQW5vbnltb3VzIn0sInVzZXJfdHlwZSI6IiIsImNsaWVudF90eXBlIjoiY2xpZW50X3VzZXIiLCJpc19zeXN0ZW1fYWRtaW4iOmZhbHNlfQ.LTKd7t_UN86iGhz7V6fA6DfAtXY7VhaHzcDL9WOGLlcDndfxl4_XB-WPvnSAZC6VTYdVSAZxaeNkLs-jU_MUavCtBClmF_uLhGlKEwnR8ulkZTD3JsBfWL1_v_zpqsyIZZ99RuLUPkrMmcdnPSCdod2XaclAumCQ9xCDUlNKvWXh91Y3CRMxfTgglo-PXGKcYSPSlu1nf3Np2LWVtlGTHfvjlXSwXgzSYws5BR6pOgERzVTpMQZigQsupo9vlenvqivYh0pPxvYvwwkg0ciznzzYwVjQw2LHuCxT3rY_T7LH_9n0999WAq-P4k_arR7gNzM1fHjQi3PSjuvZBM-L7w',
+});
+
+console.log('rdb:', typeof app.rdb);
+console.log('database:', typeof app.database);
+const auth = app.auth();
+const proto = Object.getPrototypeOf(auth);
+console.log('auth sign methods:', Object.getOwnPropertyNames(proto).filter(n => n.toLowerCase().includes('sign') || n === 'getLoginState' || n === 'getUserInfo'));
