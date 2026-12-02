@@ -1,14 +1,14 @@
 /** The shell: header, navigation (a bottom bar on phones), and the current view. */
 import { useEffect, useState } from "react";
 import { modelLabel } from "../ai/settings";
-import { fileToAvatarDataUrl, getStoredAvatar, onAvatarChange, setStoredAvatar } from "../cloud/avatar";
-import * as tcb from "../cloud/tcb";
+import { getStoredAvatar, onAvatarChange } from "../cloud/avatar";
 import { Coach } from "./Coach";
 import { Day } from "./Day";
 import { Edit } from "./Edit";
 import { Goals } from "./Goals";
 import { Button, Icon, type IconName, Notice, Spinner } from "./kit";
 import { Log } from "./Log";
+import { ProfileModal } from "./ProfileModal";
 import { href, type Route, useRoute } from "./router";
 import { Settings } from "./Settings";
 import { useApp } from "./state";
@@ -110,49 +110,11 @@ function View({ route }: { route: Route }) {
 export function App() {
   const route = useRoute();
   const { ready, settings, cloud } = useApp();
-  const uid = cloud.user?.uid;
   const [profileOpen, setProfileOpen] = useState(false);
-  const [nickname, setNickname] = useState("");
-  const [nickSaved, setNickSaved] = useState(false);
-  const [nickBusy, setNickBusy] = useState(false);
   const [avatar, setAvatar] = useState<string | null>(() => getStoredAvatar());
 
   // 头像变化（本机更换或云端同步拉取）时刷新显示
   useEffect(() => onAvatarChange(() => setAvatar(getStoredAvatar())), []);
-
-  // 登录后拉取昵称（顶栏头像旁显示）
-  useEffect(() => {
-    if (!uid) return;
-    tcb
-      .fetchMe()
-      .then((me) => setNickname(me?.nickname || cloud.user?.username || ""))
-      .catch(() => setNickname(cloud.user?.username ?? ""));
-    // biome-ignore 忽略：仅在账号切换时重新拉取
-  }, [uid]);
-
-  async function saveNickname() {
-    if (nickBusy || !nickname.trim()) return;
-    setNickBusy(true);
-    try {
-      await tcb.updateNickname(nickname.trim());
-      setNickSaved(true);
-      setTimeout(() => setNickSaved(false), 2000);
-    } finally {
-      setNickBusy(false);
-    }
-  }
-
-  async function changeAvatar(file: File | undefined) {
-    if (!file || !uid) return;
-    setNickBusy(true);
-    try {
-      const dataUrl = await fileToAvatarDataUrl(file);
-      setStoredAvatar(dataUrl);
-      await tcb.saveAvatarColumn(uid, dataUrl);
-    } finally {
-      setNickBusy(false);
-    }
-  }
 
   // 强制登录：未登录只显示登录页（登录后数据自动上云）
   if (!cloud.user) {
@@ -201,10 +163,10 @@ export function App() {
               <img src={avatar} alt="" className="size-6 shrink-0 rounded-full object-cover" />
             ) : (
               <span className="grid size-6 shrink-0 place-items-center rounded-full bg-brand-600 text-[11px] font-bold text-white">
-                {(nickname || cloud.user?.username || "?").trim().slice(0, 1)}
+                {(cloud.user?.username || "?").trim().slice(0, 1)}
               </span>
             )}
-            <span className="truncate">{nickname || cloud.user?.username}</span>
+            <span className="truncate">{cloud.user?.username}</span>
           </button>
           <a
             href={href({ name: "settings" })}
@@ -261,75 +223,7 @@ export function App() {
       </nav>
 
       {profileOpen ? (
-        <div
-          className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-6"
-          onClick={() => setProfileOpen(false)}
-        >
-          <div
-            className="card w-full max-w-sm grid gap-3 p-5"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-center gap-3">
-              <label className="relative cursor-pointer" title="更换头像">
-                {avatar ? (
-                  <img
-                    src={avatar}
-                    alt=""
-                    className="grid size-12 place-items-center rounded-full object-cover"
-                  />
-                ) : (
-                  <span className="grid size-12 place-items-center rounded-full bg-brand-600 text-lg font-bold text-white">
-                    {(nickname || cloud.user?.username || "?").trim().slice(0, 1)}
-                  </span>
-                )}
-                <span className="absolute inset-0 grid place-items-center rounded-full bg-black/40 text-[10px] font-medium text-white opacity-0 transition hover:opacity-100">
-                  更换
-                </span>
-                <input
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={(e) => {
-                    void changeAvatar(e.target.files?.[0]);
-                    e.target.value = "";
-                  }}
-                />
-              </label>
-              <div className="min-w-0">
-                <div className="font-bold">个人资料</div>
-                <div className="truncate text-xs text-stone-500 dark:text-stone-400">
-                  用户名：{cloud.user?.username}
-                </div>
-              </div>
-            </div>
-            <label className="grid gap-1">
-              <span className="label">昵称</span>
-              <input
-                className="input"
-                placeholder="给自己起个昵称"
-                value={nickname}
-                onChange={(e) => setNickname(e.target.value)}
-              />
-            </label>
-            <div className="flex items-center justify-between gap-2">
-              <Button
-                variant="secondary"
-                busy={nickBusy}
-                disabled={!nickname.trim()}
-                onClick={() => void saveNickname()}
-              >
-                {nickSaved ? "已保存 ✓" : "保存昵称"}
-              </Button>
-              <Button variant="ghost" onClick={() => setProfileOpen(false)}>
-                关闭
-              </Button>
-            </div>
-            {nickSaved ? <Notice>昵称已更新。</Notice> : null}
-            <p className="text-xs text-stone-400">
-              修改密码需要绑定手机或邮箱进行二次验证，暂时请联系群主在后台重置。
-            </p>
-          </div>
-        </div>
+        <ProfileModal open onClose={() => setProfileOpen(false)} />
       ) : null}
     </div>
   );

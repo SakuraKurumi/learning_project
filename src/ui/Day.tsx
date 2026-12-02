@@ -6,6 +6,7 @@ import { dayTotals, entryTotals } from "../data/stats";
 import { getStoredAvatar, onAvatarChange } from "../cloud/avatar";
 import * as tcb from "../cloud/tcb";
 import { Button, Icon, MacroBars, MacroLine, Ring } from "./kit";
+import { ProfileModal } from "./ProfileModal";
 import { useLogStore } from "./Log";
 import { go, href } from "./router";
 import { useApp } from "./state";
@@ -74,18 +75,26 @@ export function Day({ date }: { date?: string | undefined }) {
     return off;
   }, []);
   const estimating = !!log.busy && log.busy !== "保存中…";
+  const [profileOpen, setProfileOpen] = useState(false);
 
   return (
     <>
-      {/* 手机端欢迎区：头像 + 问候 */}
+      {/* 手机端欢迎区：头像 + 问候（点头像编辑个人资料） */}
       <div className="mb-4 flex flex-col items-center gap-2 sm:hidden">
-        {welcomeAvatar ? (
-          <img src={welcomeAvatar} alt="" className="size-14 rounded-full object-cover" />
-        ) : (
-          <span className="grid size-14 place-items-center rounded-full bg-brand-600 text-xl font-bold text-white">
-            {displayName.slice(0, 1)}
-          </span>
-        )}
+        <button
+          type="button"
+          onClick={() => setProfileOpen(true)}
+          title="点击编辑个人资料"
+          className="relative rounded-full transition hover:opacity-90"
+        >
+          {welcomeAvatar ? (
+            <img src={welcomeAvatar} alt="" className="size-14 rounded-full object-cover" />
+          ) : (
+            <span className="grid size-14 place-items-center rounded-full bg-brand-600 text-xl font-bold text-white">
+              {displayName.slice(0, 1)}
+            </span>
+          )}
+        </button>
         <p className="text-sm text-stone-300 dark:text-stone-400">
           {displayName}，今天也要好好吃饭呀
         </p>
@@ -179,6 +188,7 @@ export function Day({ date }: { date?: string | undefined }) {
           })
         )}
       </section>
+      <ProfileModal open={profileOpen} onClose={() => setProfileOpen(false)} />
     </>
   );
 }
