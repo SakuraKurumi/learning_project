@@ -155,6 +155,7 @@ export function Log({ date }: { date?: string | undefined }) {
   const st = useLogStore();
   const recorder = useRecorder();
   const fileInput = useRef<HTMLInputElement>(null);
+  const cameraInput = useRef<HTMLInputElement>(null);
   const day = date ?? dayKey();
 
   const { mode, text, mealType, photo, busy, error, answer, draft, source } = st;
@@ -394,6 +395,13 @@ export function Log({ date }: { date?: string | undefined }) {
                 ref={fileInput}
                 type="file"
                 accept="image/*"
+                className="hidden"
+                onChange={(e) => void pickPhoto(e.target.files?.[0])}
+              />
+              <input
+                ref={cameraInput}
+                type="file"
+                accept="image/*"
                 capture="environment"
                 className="hidden"
                 onChange={(e) => void pickPhoto(e.target.files?.[0])}
@@ -408,18 +416,28 @@ export function Log({ date }: { date?: string | undefined }) {
                   <img src={photo.url} alt="你的餐食" className="max-h-72 w-full object-cover" />
                 </button>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => fileInput.current?.click()}
-                  className="grid h-44 place-items-center rounded-xl border-2 border-dashed border-stone-300 text-stone-500 transition hover:border-brand-500 hover:text-brand-700 dark:border-stone-700"
-                >
-                  <span className="grid justify-items-center gap-2">
-                    <Icon name="camera" className="size-8" />
-                    <span className="text-sm font-medium">
-                      拍照或从相册选择食物照片
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => cameraInput.current?.click()}
+                    className="grid h-32 place-items-center rounded-xl border-2 border-dashed border-stone-300 text-stone-500 transition hover:border-brand-500 hover:text-brand-700 dark:border-stone-700"
+                  >
+                    <span className="grid justify-items-center gap-1.5">
+                      <Icon name="camera" className="size-7" />
+                      <span className="text-sm font-medium">拍照</span>
                     </span>
-                  </span>
-                </button>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fileInput.current?.click()}
+                    className="grid h-32 place-items-center rounded-xl border-2 border-dashed border-stone-300 text-stone-500 transition hover:border-brand-500 hover:text-brand-700 dark:border-stone-700"
+                  >
+                    <span className="grid justify-items-center gap-1.5">
+                      <Icon name="image" className="size-7" />
+                      <span className="text-sm font-medium">从相册选择</span>
+                    </span>
+                  </button>
+                </div>
               )}
               <input
                 className="input"
