@@ -1,10 +1,11 @@
 /** Your model (llm-connect's settings store), the sync with GitHub and your data. */
 import { ENDPOINT_PRESETS, RESPONSE_LANGUAGES } from "llm-connect";
 import { useLlmSettings } from "llm-connect/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { llm } from "../ai/settings";
 import { voiceLabel, voiceRoute } from "../ai/voice";
-import { STORED_FOR_PAGE } from "../data/db";
+import { dayKey } from "../data/dates";
+import { applySnapshot, exportSnapshot, STORED_FOR_PAGE } from "../data/db";
 import { SYNC_FILE, validRepo } from "../data/sync";
 import { Button, Notice, PageTitle } from "./kit";
 import { useApp } from "./state";
@@ -291,6 +292,8 @@ export function Settings() {
 
       <GitHubSync />
 
+      <BackupRestore />
+
       <section className="card mt-4 grid gap-3">
         <h2 className="font-semibold">你的数据</h2>
         <p className="text-sm text-stone-600 dark:text-stone-300">
@@ -329,6 +332,78 @@ export function Settings() {
         </a>
       </p>
     </>
+  );
+}
+
+/** 备份与恢复：全部记录导出为一个 JSON 文件，换机或误清后导入恢复。 */
+function BackupRestore() {
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
+
+  async function exportBackup() {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const json = JSON.stringify(await exportSnapshot());
+      const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `爱之歌食记备份-${dayKey()}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      setNotice("备份文件已导出，请保存到手机或电脑的安全位置。");
+    } catch {
+      setNotice("导出失败，请重试。");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function importBackup(file: File | undefined) {
+    if (!file) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const snapshot = JSON.parse(await file.text());
+      if (snapshot?.app !== "calorie-ai-tracker" || !Array.isArray(snapshot.entries)) {
+        throw new Error("bad file");
+      }
+      await applySnapshot(snapshot);
+      // 写入后整体重载，让各页面读到恢复后的数据。
+      location.reload();
+    } catch {
+      setBusy(false);
+      setNotice("恢复失败：请确认选择的是本应用导出的备份文件。");
+    }
+  }
+
+  return (
+    <section className="card mt-4 grid gap-3">
+      <h2 className="font-semibold">备份与恢复</h2>
+      <p className="text-sm text-stone-600 dark:text-stone-300">
+        把所有饮食记录、目标、照片和教练对话导出为一个备份文件。建议定期导出并存到安全位置；换手机或误清浏览器数据后，导入即可完整恢复。
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" busy={busy} onClick={() => void exportBackup()}>
+          导出备份文件
+        </Button>
+        <Button variant="secondary" disabled={busy} onClick={() => fileInput.current?.click()}>
+          从备份文件恢复
+        </Button>
+        <input
+          ref={fileInput}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={(e) => {
+            void importBackup(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+      </div>
+      {notice ? <Notice tone={notice.startsWith("恢复失败") ? "error" : "info"}>{notice}</Notice> : null}
+    </section>
   );
 }
 
