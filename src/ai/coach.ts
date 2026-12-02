@@ -3,7 +3,6 @@ import { type ModelMessage, streamText } from "ai";
 import {
   callOptions,
   languageName,
-  loadModel,
   providerKindOf,
   type StopReason,
   stopReasonOf,
@@ -22,7 +21,7 @@ import {
   type Source,
 } from "../data/model";
 import { entryTotals, type WeekSummary } from "../data/stats";
-import { AiError, aiError, type CallContext, canSearch, preflight } from "./call";
+import { AiError, aiError, type CallContext, canSearch, modelOf, preflight } from "./call";
 
 /** Earlier turns sent with each question, at most. */
 const HISTORY = 20;
@@ -129,7 +128,7 @@ export async function coachReply(
   let end: AnswerEnd | undefined = "truncated";
   try {
     const result = streamText({
-      model: ctx.model ?? (await loadModel(ctx.settings)),
+      model: await modelOf(ctx),
       instructions: coachInstructions(context, ctx.settings.language, search),
       messages,
       ...(search

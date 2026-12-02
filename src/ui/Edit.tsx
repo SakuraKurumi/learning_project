@@ -29,9 +29,9 @@ export function Edit({ id }: { id: string }) {
   if (!entry || !draft) {
     return (
       <>
-        <PageTitle title="Meal not found" />
+        <PageTitle title="未找到该记录" />
         <Button variant="secondary" onClick={() => go({ name: "day" })}>
-          Back to today
+          返回今天
         </Button>
       </>
     );
@@ -60,7 +60,7 @@ export function Edit({ id }: { id: string }) {
 
   return (
     <>
-      <PageTitle title="Edit meal" subtitle={entry.input ? `“${entry.input}”` : undefined}>
+      <PageTitle title="编辑饮食记录" subtitle={entry.input ? `“${entry.input}”` : undefined}>
         <Button
           variant="danger"
           icon="trash"
@@ -70,13 +70,13 @@ export function Edit({ id }: { id: string }) {
             );
           }}
         >
-          Delete
+          删除
         </Button>
       </PageTitle>
       <MealEditor
         draft={draft}
         onChange={setDraft}
-        saveLabel="Save changes"
+        saveLabel="保存修改"
         saving={busy === "save"}
         correcting={busy === "fix"}
         onCorrect={settings ? (c) => void fix(c) : undefined}

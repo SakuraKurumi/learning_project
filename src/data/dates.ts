@@ -32,12 +32,12 @@ export function weekDays(start: string): string[] {
 export function formatDay(key: string, style: "long" | "short" = "long"): string {
   const d = parseDay(key);
   return style === "long"
-    ? d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })
-    : d.toLocaleDateString(undefined, { weekday: "short" });
+    ? d.toLocaleDateString("zh-CN", { weekday: "long", day: "numeric", month: "long" })
+    : d.toLocaleDateString("zh-CN", { weekday: "short" });
 }
 
 export function relativeDay(key: string, today = dayKey()): string {
-  if (key === today) return "Today";
-  if (key === addDays(today, -1)) return "Yesterday";
+  if (key === today) return "今天";
+  if (key === addDays(today, -1)) return "昨天";
   return formatDay(key);
 }

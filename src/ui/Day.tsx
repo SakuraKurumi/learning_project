@@ -4,10 +4,11 @@ import { addDays, dayKey, relativeDay } from "../data/dates";
 import { type Entry, MEAL_TYPES } from "../data/model";
 import { dayTotals, entryTotals, streak } from "../data/stats";
 import { Button, Icon, MacroBars, MacroLine, PageTitle, Ring } from "./kit";
+import { useLogStore } from "./Log";
 import { go, href } from "./router";
 import { useApp } from "./state";
 
-const MEAL_LABELS = { breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snack: "Snacks" };
+const MEAL_LABELS = { breakfast: "早餐", lunch: "午餐", dinner: "晚餐", snack: "加餐/零食" };
 
 function Thumb({ photo }: { photo: Blob }) {
   const [url, setUrl] = useState<string | null>(null);
@@ -36,13 +37,13 @@ function MealRow({ entry, onDelete }: { entry: Entry; onDelete: () => void }) {
       </a>
       <div className="num shrink-0 text-right font-semibold">
         {Math.round(t.kcal)}
-        <span className="ml-0.5 text-xs font-normal text-stone-500">kcal</span>
+        <span className="ml-0.5 text-xs font-normal text-stone-500">千卡</span>
       </div>
       <button
         type="button"
         onClick={onDelete}
         className="rounded-lg p-2 text-stone-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950"
-        aria-label={`Delete ${entry.title}`}
+        aria-label={`删除 ${entry.title}`}
       >
         <Icon name="trash" className="size-4" />
       </button>
@@ -52,11 +53,13 @@ function MealRow({ entry, onDelete }: { entry: Entry; onDelete: () => void }) {
 
 export function Day({ date }: { date?: string | undefined }) {
   const { entries, goals, removeEntry } = useApp();
+  const log = useLogStore();
   const today = dayKey();
   const day = date ?? today;
   const mine = useMemo(() => entries.filter((e) => e.date === day), [entries, day]);
   const totals = useMemo(() => dayTotals(entries, day), [entries, day]);
   const days = streak(entries, today);
+  const estimating = !!log.busy && log.busy !== "保存中…";
 
   return (
     <>
@@ -64,9 +67,9 @@ export function Day({ date }: { date?: string | undefined }) {
         title={relativeDay(day, today)}
         subtitle={
           days > 1
-            ? `${days}-day logging streak`
+            ? `已连续记录 ${days} 天`
             : day === today
-              ? "Log what you eat; the AI does the counting."
+              ? "记录你吃了什么，AI 帮你估算热量。"
               : day
         }
       >
@@ -74,19 +77,19 @@ export function Day({ date }: { date?: string | undefined }) {
           <a
             className="rounded-lg p-2 hover:bg-stone-200 dark:hover:bg-stone-800"
             href={href({ name: "day", date: addDays(day, -1) })}
-            aria-label="Previous day"
+            aria-label="前一天"
           >
             <Icon name="left" />
           </a>
           {day !== today ? (
             <a className="chip" href={href({ name: "day" })}>
-              Today
+              今天
             </a>
           ) : null}
           <a
             className={`rounded-lg p-2 hover:bg-stone-200 dark:hover:bg-stone-800 ${day >= today ? "pointer-events-none opacity-30" : ""}`}
             href={href({ name: "day", date: addDays(day, 1) })}
-            aria-label="Next day"
+            aria-label="后一天"
             aria-disabled={day >= today}
           >
             <Icon name="right" />
@@ -103,19 +106,30 @@ export function Day({ date }: { date?: string | undefined }) {
             icon="plus"
             onClick={() => go({ name: "log", ...(day !== today ? { date: day } : {}) })}
           >
-            Log a meal
+            记一餐
           </Button>
         </div>
       </section>
+
+      {estimating || (!log.busy && log.draft) ? (
+        <div className="card mt-4 flex items-center justify-between gap-3 py-2 pl-4 pr-2 text-sm">
+          <span className="text-stone-600 dark:text-stone-300">
+            {estimating ? "正在后台估算饮食，离开页面也不会中断。" : "有一份估算结果待确认。"}
+          </span>
+          <Button variant="ghost" onClick={() => go({ name: "log" })}>
+            {estimating ? "去查看" : "去确认"}
+          </Button>
+        </div>
+      ) : null}
 
       <section className="mt-6 flex flex-col gap-4">
         {mine.length === 0 ? (
           <div className="card text-center text-sm text-stone-500 dark:text-stone-400">
             <p className="font-medium text-stone-700 dark:text-stone-200">
-              Nothing logged {day === today ? "yet today" : "this day"}.
+              {day === today ? "今天还没有饮食记录。" : "这一天没有饮食记录。"}
             </p>
             <p className="mt-1">
-              Type it, snap it or say it: “a bowl of oatmeal with banana and a coffee”.
+              打字、拍照或语音都可以，例如：“一碗番茄炒蛋盖饭配一杯无糖美式”。
             </p>
             {entries.length === 0 ? (
               <p className="mt-3">
@@ -125,7 +139,7 @@ export function Day({ date }: { date?: string | undefined }) {
                   target="_blank"
                   rel="noreferrer"
                 >
-                  Watch a 30-second demo
+                  观看 30 秒演示视频
                 </a>
               </p>
             ) : null}
@@ -141,7 +155,7 @@ export function Day({ date }: { date?: string | undefined }) {
                   <h2 className="text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400">
                     {MEAL_LABELS[type]}
                   </h2>
-                  <span className="num text-sm text-stone-500">{Math.round(kcal)} kcal</span>
+                  <span className="num text-sm text-stone-500">{Math.round(kcal)} 千卡</span>
                 </div>
                 <ul className="divide-y divide-stone-100 dark:divide-stone-800">
                   {list.map((e) => (

@@ -23,7 +23,7 @@ export function Week({ date }: { date?: string | undefined }) {
   const week = useMemo(() => weekSummary(entries, start, goals), [entries, start, goals]);
   const thisWeek = start === weekStart(today);
   const end = addDays(start, 6);
-  const range = `${parseDay(start).toLocaleDateString(undefined, { day: "numeric", month: "short" })} – ${parseDay(end).toLocaleDateString(undefined, { day: "numeric", month: "short" })}`;
+  const range = `${parseDay(start).toLocaleDateString("zh-CN", { day: "numeric", month: "short" })} – ${parseDay(end).toLocaleDateString("zh-CN", { day: "numeric", month: "short" })}`;
 
   const max = Math.max(goals.kcal * 1.3, ...week.days.map((d) => d.kcal));
   const pct = (kcal: number) => (kcal / max) * 100;
@@ -31,24 +31,24 @@ export function Week({ date }: { date?: string | undefined }) {
 
   return (
     <>
-      <PageTitle title={thisWeek ? "This week" : "Week"} subtitle={range}>
+      <PageTitle title={thisWeek ? "本周" : "周统计"} subtitle={range}>
         <div className="flex items-center gap-1">
           <a
             className="rounded-lg p-2 hover:bg-stone-200 dark:hover:bg-stone-800"
             href={href({ name: "week", date: addDays(start, -7) })}
-            aria-label="Previous week"
+            aria-label="上一周"
           >
             <Icon name="left" />
           </a>
           {!thisWeek ? (
             <a className="chip" href={href({ name: "week" })}>
-              This week
+              本周
             </a>
           ) : null}
           <a
             className={`rounded-lg p-2 hover:bg-stone-200 dark:hover:bg-stone-800 ${thisWeek ? "pointer-events-none opacity-30" : ""}`}
             href={href({ name: "week", date: addDays(start, 7) })}
-            aria-label="Next week"
+            aria-label="下一周"
             aria-disabled={thisWeek}
           >
             <Icon name="right" />
@@ -58,23 +58,23 @@ export function Week({ date }: { date?: string | undefined }) {
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Tile
-          label="Daily average"
+          label="日均摄入"
           value={week.logged ? `${Math.round(week.average.kcal)}` : "–"}
-          hint={week.logged ? `${diff > 0 ? "+" : ""}${diff} kcal vs goal` : "kcal"}
+          hint={week.logged ? `较目标 ${diff > 0 ? "+" : ""}${diff} 千卡` : "千卡"}
         />
-        <Tile label="On target" value={`${week.onTarget}/${week.logged}`} hint="days within ±10%" />
-        <Tile label="Logged" value={`${week.logged}/7`} hint="days" />
-        <Tile label="Streak" value={`${streak(entries, today)}`} hint="days in a row" />
+        <Tile label="达标天数" value={`${week.onTarget}/${week.logged}`} hint="误差 ±10% 以内" />
+        <Tile label="已记录" value={`${week.logged}/7`} hint="天" />
+        <Tile label="连续打卡" value={`${streak(entries, today)}`} hint="天" />
       </div>
 
-      <section className="card mt-4" aria-label="Calories per day">
+      <section className="card mt-4" aria-label="每日热量">
         <div className="relative mt-5 h-48">
           <div
             className="absolute inset-x-0 border-t-2 border-dashed border-stone-300 dark:border-stone-600"
             style={{ bottom: `${pct(goals.kcal)}%` }}
           >
             <span className="absolute right-0 bottom-1 text-xs text-stone-500">
-              goal {goals.kcal}
+              目标 {goals.kcal}
             </span>
           </div>
           <div className="grid h-full grid-cols-7 gap-2 sm:gap-4">
@@ -139,7 +139,7 @@ export function Week({ date }: { date?: string | undefined }) {
                   {d.meals > 0 ? (
                     <MacroLine n={d} />
                   ) : (
-                    <span className="text-xs text-stone-400">Nothing logged</span>
+                    <span className="text-xs text-stone-400">暂无记录</span>
                   )}
                 </div>
                 <div className="num text-right">
@@ -160,11 +160,11 @@ export function Week({ date }: { date?: string | undefined }) {
           onClick={() =>
             go({
               name: "coach",
-              ask: "Review my week: what went well, what should I change next week?",
+              ask: "帮我复盘一下这周的饮食：哪些做得不错，最近吃多了还是吃少了，下周应该怎么调整？",
             })
           }
         >
-          Ask the coach about this week
+          让 AI 教练分析本周饮食
         </Button>
       </div>
     </>

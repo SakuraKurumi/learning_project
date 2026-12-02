@@ -1,5 +1,6 @@
 /** Log a meal by text, photo or voice: the AI estimates it, you check it, it is saved. */
 import { useEffect, useRef, useState } from "react";
+import type { LlmSettings } from "llm-connect";
 import { AiError } from "../ai/call";
 import { preparePhoto } from "../ai/image";
 import { analyzeMeal, type MealInput, type ModelImage } from "../ai/meal";
@@ -16,16 +17,101 @@ import { useApp } from "./state";
 type Mode = "text" | "photo" | "voice";
 
 const MODES: { id: Mode; label: string; icon: IconName }[] = [
-  { id: "text", label: "Describe", icon: "text" },
-  { id: "photo", label: "Photo", icon: "camera" },
-  { id: "voice", label: "Voice", icon: "mic" },
+  { id: "text", label: "文字描述", icon: "text" },
+  { id: "photo", label: "拍照识别", icon: "camera" },
+  { id: "voice", label: "语音输入", icon: "mic" },
 ];
 
 const EXAMPLES = [
-  "2 scrambled eggs, a slice of buttered sourdough and a latte",
-  "Chicken caesar salad and a can of coke",
-  "A bowl of spaghetti bolognese with parmesan",
+  "两个煎蛋、两片全麦吐司配一杯无糖拿铁",
+  "一碗番茄炒蛋盖饭和一罐可乐",
+  "一份鸡胸肉沙拉配油醋汁",
 ];
+
+interface LogPhoto {
+  model: ModelImage;
+  thumbnail: Blob;
+  url: string;
+}
+
+/** Everything on the Log screen, kept at module level so an estimate keeps
+ * running in the background: leaving the page neither aborts nor loses it. */
+interface LogState {
+  mode: Mode;
+  text: string;
+  mealType: MealType | "auto";
+  photo: LogPhoto | null;
+  busy: string | null;
+  error: string | null;
+  answer: MealAnswer | null;
+  draft: Draft | null;
+  source: EntrySource;
+}
+
+let store: LogState = {
+  mode: "text",
+  text: "",
+  mealType: "auto",
+  photo: null,
+  busy: null,
+  error: null,
+  answer: null,
+  draft: null,
+  source: "text",
+};
+
+const listeners = new Set<() => void>();
+
+function setLog(patch: Partial<LogState>) {
+  store = { ...store, ...patch };
+  for (const l of listeners) l();
+}
+
+/** The Log screen's live state, so other views can show its background progress. */
+export function useLogStore(): LogState {
+  const [st, setSt] = useState<LogState>(store);
+  useEffect(() => {
+    const sync = () => setSt(store);
+    listeners.add(sync);
+    sync();
+    return () => {
+      listeners.delete(sync);
+    };
+  }, []);
+  return st;
+}
+
+/** Estimates in the background; the result lands in the store either way. */
+async function estimate(settings: LlmSettings, input: MealInput, from: EntrySource, day: string) {
+  setLog({ error: null, busy: input.previous ? "正在修正估算…" : "正在估算热量…" });
+  try {
+    const a = await analyzeMeal(
+      { settings },
+      { ...input, ...(store.mealType !== "auto" ? { mealType: store.mealType } : {}) },
+      // A correction keeps its own label: the editor shows it as busy.
+      input.previous ? undefined : () => setLog({ busy: "正在联网查询…" }),
+    );
+    if (a.heard.trim() && input.audio) setLog({ text: a.heard.trim() });
+    setLog({
+      answer: a,
+      source: from,
+      busy: null,
+      draft: {
+        title: a.title,
+        mealType: a.mealType,
+        date: store.draft?.date ?? day,
+        items: a.items,
+        notes: a.notes,
+        confidence: a.confidence,
+      },
+    });
+  } catch (err) {
+    setLog({
+      busy: null,
+      error: err instanceof AiError || err instanceof Error ? err.message : String(err),
+    });
+  }
+}
 
 function useRecorder() {
   const [recording, setRecording] = useState(false);
@@ -67,70 +153,32 @@ function useRecorder() {
 
 export function Log({ date }: { date?: string | undefined }) {
   const { settings, saveEntry } = useApp();
-  const [mode, setMode] = useState<Mode>("text");
-  const [text, setText] = useState("");
-  const [mealType, setMealType] = useState<MealType | "auto">("auto");
-  const [photo, setPhoto] = useState<{ model: ModelImage; thumbnail: Blob; url: string } | null>(
-    null,
-  );
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [answer, setAnswer] = useState<MealAnswer | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [source, setSource] = useState<EntrySource>("text");
+  const st = useLogStore();
   const recorder = useRecorder();
   const fileInput = useRef<HTMLInputElement>(null);
   const day = date ?? dayKey();
 
-  useEffect(() => () => (photo ? URL.revokeObjectURL(photo.url) : undefined), [photo]);
-
-  async function run(input: MealInput, from: EntrySource) {
-    if (!settings) return;
-    setError(null);
-    setBusy(input.previous ? "Fixing the estimate…" : "Estimating calories…");
-    try {
-      const a = await analyzeMeal(
-        { settings },
-        { ...input, ...(mealType !== "auto" ? { mealType } : {}) },
-        // A correction keeps its own label: the editor shows it as busy.
-        input.previous ? undefined : () => setBusy("Searching the web…"),
-      );
-      setAnswer(a);
-      setSource(from);
-      if (a.heard.trim() && input.audio) setText(a.heard.trim());
-      setDraft({
-        title: a.title,
-        mealType: a.mealType,
-        date: draft?.date ?? day,
-        items: a.items,
-        notes: a.notes,
-        confidence: a.confidence,
-      });
-    } catch (err) {
-      setError(err instanceof AiError || err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(null);
-    }
-  }
+  const { mode, text, mealType, photo, busy, error, answer, draft, source } = st;
 
   async function pickPhoto(file: File | undefined) {
     if (!file) return;
-    setError(null);
+    setLog({ error: null });
     try {
       const p = await preparePhoto(file);
-      setPhoto({ ...p, url: URL.createObjectURL(p.thumbnail) });
+      if (store.photo) URL.revokeObjectURL(store.photo.url);
+      setLog({ photo: { ...p, url: URL.createObjectURL(p.thumbnail) } });
     } catch {
-      setError("This image could not be read. Try a JPEG or PNG.");
+      setLog({ error: "无法读取该图片，请尝试 JPEG 或 PNG 格式。" });
     }
   }
 
   async function toggleVoice() {
-    setError(null);
+    setLog({ error: null });
     if (!recorder.recording) {
       try {
         await recorder.start();
       } catch {
-        setError("The microphone is not available. Allow it in the browser, or type the meal.");
+        setLog({ error: "无法使用麦克风，请在浏览器中允许麦克风权限，或改用文字输入。" });
       }
       return;
     }
@@ -139,27 +187,29 @@ export function Log({ date }: { date?: string | undefined }) {
     const route = voiceRoute(settings);
     try {
       if (route === "audio") {
-        setBusy("Preparing the recording…");
-        await run({ audio: { data: await toWav(audio), mediaType: "audio/wav" } }, "voice");
+        setLog({ busy: "正在处理录音…" });
+        await estimate(
+          settings,
+          { audio: { data: await toWav(audio), mediaType: "audio/wav" } },
+          "voice",
+          day,
+        );
       } else if (route === "transcribe") {
-        setBusy("Transcribing with your provider…");
+        setLog({ busy: "正在将语音转为文字…" });
         const said = await transcribeVoice(settings, audio);
-        if (!said)
-          throw new Error("Nothing was heard. Try again a little closer to the microphone.");
-        setText(said);
-        await run({ text: said }, "voice");
+        if (!said) throw new Error("没有识别到语音内容，请靠近麦克风再试一次。");
+        setLog({ text: said });
+        await estimate(settings, { text: said }, "voice", day);
       } else {
         throw new Error(NO_VOICE);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-      setBusy(null);
+      setLog({ busy: null, error: err instanceof Error ? err.message : String(err) });
     }
   }
 
   async function save(d: Draft) {
-    setBusy("Saving…");
-    setError(null);
+    setLog({ busy: "保存中…", error: null });
     const now = Date.now();
     const kept = await saveEntry({
       id: newId(),
@@ -178,55 +228,64 @@ export function Log({ date }: { date?: string | undefined }) {
       () => false,
     );
     if (!kept) {
-      setBusy(null);
-      setError(NOT_STORED);
+      setLog({ busy: null, error: NOT_STORED });
       return;
     }
+    if (store.photo) URL.revokeObjectURL(store.photo.url);
+    setLog({
+      draft: null,
+      answer: null,
+      busy: null,
+      error: null,
+      photo: null,
+      text: "",
+      source: "text",
+    });
     go({ name: "day", ...(d.date !== dayKey() ? { date: d.date } : {}) }, { replace: true });
   }
 
   if (!settings) {
     return (
       <>
-        <PageTitle title="Log a meal" />
+        <PageTitle title="记一餐" />
         <div className="card grid gap-3">
-          <p className="font-medium">Connect a model first.</p>
+          <p className="font-medium">请先连接 AI 模型。</p>
           <p className="text-sm text-stone-600 dark:text-stone-300">
-            The estimates come from an AI model of your choice: OpenAI, Anthropic, Google, Mistral,
-            or a local one with Ollama. Your key stays encrypted in this browser and is only sent to
-            that provider.
+            热量估算由你选择的 AI 模型完成：支持 OpenAI、Anthropic、Google、Mistral、国内兼容接口或本地 Ollama。你的 API Key 会加密保存在当前浏览器中，仅直接发送给对应服务商。
           </p>
           <div>
             <Button onClick={() => go({ name: "settings" })} icon="gear">
-              Open settings
+              前往设置
             </Button>
           </div>
           <p className="text-sm text-stone-500">
-            Or{" "}
+            或者{" "}
             <button
               type="button"
               className="font-medium text-brand-700 underline dark:text-brand-400"
               onClick={() =>
-                setDraft({
-                  title: "",
-                  mealType: "snack",
-                  date: day,
-                  items: [{ name: "", quantity: "", kcal: 0, protein: 0, carbs: 0, fat: 0 }],
+                setLog({
+                  draft: {
+                    title: "",
+                    mealType: "snack",
+                    date: day,
+                    items: [{ name: "", quantity: "", kcal: 0, protein: 0, carbs: 0, fat: 0 }],
+                  },
                 })
               }
             >
-              enter it by hand
+              手动录入
             </button>
-            .
+            。
           </p>
         </div>
         {draft ? (
           <div className="mt-4">
             <MealEditor
               draft={draft}
-              onChange={setDraft}
+              onChange={(d) => setLog({ draft: d })}
               onSave={(d) => void save(d)}
-              saving={busy === "Saving…"}
+              saving={busy === "保存中…"}
             />
           </div>
         ) : null}
@@ -237,34 +296,33 @@ export function Log({ date }: { date?: string | undefined }) {
   return (
     <>
       <PageTitle
-        title="Log a meal"
-        subtitle={day === dayKey() ? "Describe it, snap it or say it." : `For ${day}`}
+        title="记一餐"
+        subtitle={day === dayKey() ? "打字、拍照或语音都可以。" : `记录日期：${day}`}
       />
 
       {draft ? (
         <MealEditor
           draft={draft}
-          onChange={setDraft}
+          onChange={(d) => setLog({ draft: d })}
           onSave={(d) => void save(d)}
-          saving={busy === "Saving…"}
-          correcting={busy === "Fixing the estimate…"}
+          saving={busy === "保存中…"}
+          correcting={busy === "正在修正估算…"}
           onCorrect={
             answer
               ? (correction) =>
-                  void run(
+                  void estimate(
+                    settings,
                     {
                       previous: toAnswer(draft, answer),
                       correction,
                       ...(photo && source === "photo" ? { image: photo.model } : {}),
                     },
                     source,
+                    day,
                   )
               : undefined
           }
-          onCancel={() => {
-            setDraft(null);
-            setAnswer(null);
-          }}
+          onCancel={() => setLog({ draft: null, answer: null })}
         />
       ) : (
         <div className="card grid gap-4">
@@ -278,7 +336,7 @@ export function Log({ date }: { date?: string | undefined }) {
                 type="button"
                 role="tab"
                 aria-selected={mode === m.id}
-                onClick={() => setMode(m.id)}
+                onClick={() => setLog({ mode: m.id })}
                 className={`flex items-center justify-center gap-2 rounded-lg py-2 text-sm font-medium transition ${
                   mode === m.id
                     ? "bg-white shadow-sm dark:bg-stone-950"
@@ -296,14 +354,14 @@ export function Log({ date }: { date?: string | undefined }) {
               className="grid gap-3"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (text.trim()) void run({ text }, "text");
+                if (text.trim()) void estimate(settings, { text }, "text", day);
               }}
             >
               <textarea
                 className="input min-h-28 resize-y text-base"
-                placeholder="What did you eat? Quantities help: “150 g of grilled salmon, rice, a glass of white wine”"
+                placeholder="你吃了什么？写上分量会更准，例如：“150g 煎鸡胸肉、一碗米饭、一杯无糖乌龙茶”"
                 value={text}
-                onChange={(e) => setText(e.target.value)}
+                onChange={(e) => setLog({ text: e.target.value })}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" && (e.metaKey || e.ctrlKey))
                     e.currentTarget.form?.requestSubmit();
@@ -311,14 +369,22 @@ export function Log({ date }: { date?: string | undefined }) {
               />
               <div className="flex flex-wrap gap-2">
                 {EXAMPLES.map((ex) => (
-                  <button key={ex} type="button" className="chip" onClick={() => setText(ex)}>
+                  <button
+                    key={ex}
+                    type="button"
+                    className="chip"
+                    onClick={() => setLog({ text: ex })}
+                  >
                     {ex}
                   </button>
                 ))}
               </div>
-              <MealTypePicker value={mealType} onChange={setMealType} />
+              <MealTypePicker
+                value={mealType}
+                onChange={(v) => setLog({ mealType: v })}
+              />
               <Button type="submit" icon="spark" busy={!!busy} disabled={!text.trim()}>
-                {busy ?? "Estimate"}
+                {busy ?? "开始估算"}
               </Button>
             </form>
           ) : null}
@@ -338,9 +404,9 @@ export function Log({ date }: { date?: string | undefined }) {
                   type="button"
                   onClick={() => fileInput.current?.click()}
                   className="overflow-hidden rounded-xl"
-                  aria-label="Choose another photo"
+                  aria-label="更换照片"
                 >
-                  <img src={photo.url} alt="Your meal" className="max-h-72 w-full object-cover" />
+                  <img src={photo.url} alt="你的餐食" className="max-h-72 w-full object-cover" />
                 </button>
               ) : (
                 <button
@@ -351,25 +417,28 @@ export function Log({ date }: { date?: string | undefined }) {
                   <span className="grid justify-items-center gap-2">
                     <Icon name="camera" className="size-8" />
                     <span className="text-sm font-medium">
-                      Take or choose a photo of your plate
+                      拍照或从相册选择食物照片
                     </span>
                   </span>
                 </button>
               )}
               <input
                 className="input"
-                placeholder="Optional details: “half the fries”, “cooked in olive oil”"
+                placeholder="补充说明（可选）：例如“只吃了一半”、“少油少盐”"
                 value={text}
-                onChange={(e) => setText(e.target.value)}
+                onChange={(e) => setLog({ text: e.target.value })}
               />
-              <MealTypePicker value={mealType} onChange={setMealType} />
+              <MealTypePicker
+                value={mealType}
+                onChange={(v) => setLog({ mealType: v })}
+              />
               <Button
                 icon="spark"
                 busy={!!busy}
                 disabled={!photo}
-                onClick={() => photo && void run({ text, image: photo.model }, "photo")}
+                onClick={() => photo && void estimate(settings, { text, image: photo.model }, "photo", day)}
               >
-                {busy ?? "Estimate from the photo"}
+                {busy ?? "根据照片估算热量"}
               </Button>
             </div>
           ) : null}
@@ -385,7 +454,7 @@ export function Log({ date }: { date?: string | undefined }) {
                     ? "recording bg-rose-600"
                     : "bg-brand-700 hover:bg-brand-800 dark:bg-brand-500 dark:text-stone-950"
                 }`}
-                aria-label={recorder.recording ? "Stop and estimate" : "Start recording"}
+                aria-label={recorder.recording ? "停止并估算" : "开始录音"}
               >
                 <Icon name={recorder.recording ? "stop" : "mic"} className="relative size-9" />
               </button>
@@ -395,13 +464,16 @@ export function Log({ date }: { date?: string | undefined }) {
               >
                 {busy ??
                   (recorder.recording
-                    ? "Listening… tap to stop."
-                    : "Tap and say what you ate, with quantities if you know them.")}
+                    ? "正在聆听… 点击停止。"
+                    : "点击按钮说出你吃了什么，带上分量更准确。")}
               </p>
               <p className="text-center text-xs text-stone-400">
                 {voiceLabel(voiceRoute(settings))}
               </p>
-              <MealTypePicker value={mealType} onChange={setMealType} />
+              <MealTypePicker
+                value={mealType}
+                onChange={(v) => setLog({ mealType: v })}
+              />
             </div>
           ) : null}
         </div>
@@ -414,9 +486,9 @@ export function Log({ date }: { date?: string | undefined }) {
       ) : null}
 
       <p className="mt-6 text-center text-xs text-stone-400">
-        Estimates are approximate.{" "}
+        热量估算仅供参考。{" "}
         <a className="underline" href={href({ name: "day" })}>
-          Back to today
+          返回今天
         </a>
       </p>
     </>
@@ -435,6 +507,14 @@ export function toAnswer(draft: Draft, fallback?: MealAnswer): MealAnswer {
   };
 }
 
+const MEAL_TYPE_NAMES: Record<MealType | "auto", string> = {
+  auto: "自动识别",
+  breakfast: "早餐",
+  lunch: "午餐",
+  dinner: "晚餐",
+  snack: "加餐/零食",
+};
+
 function MealTypePicker({
   value,
   onChange,
@@ -444,7 +524,7 @@ function MealTypePicker({
 }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <span className="label mb-0">Meal</span>
+      <span className="label mb-0">餐次</span>
       {(["auto", ...MEAL_TYPES] as const).map((t) => (
         <button
           key={t}
@@ -453,7 +533,7 @@ function MealTypePicker({
           aria-pressed={value === t}
           onClick={() => onChange(t)}
         >
-          {t === "auto" ? "Auto" : `${t[0]?.toUpperCase()}${t.slice(1)}`}
+          {MEAL_TYPE_NAMES[t]}
         </button>
       ))}
     </div>

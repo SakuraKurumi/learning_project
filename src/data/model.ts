@@ -44,18 +44,18 @@ export const SEXES = ["female", "male"] as const;
 export type Sex = (typeof SEXES)[number];
 
 export const ACTIVITIES = {
-  sedentary: { label: "Sedentary", hint: "Desk job, little exercise", factor: 1.2 },
-  light: { label: "Light", hint: "Exercise 1–3 days a week", factor: 1.375 },
-  moderate: { label: "Moderate", hint: "Exercise 3–5 days a week", factor: 1.55 },
-  active: { label: "Active", hint: "Hard exercise 6–7 days a week", factor: 1.725 },
-  "very-active": { label: "Very active", hint: "Physical job or two sessions a day", factor: 1.9 },
+  sedentary: { label: "久坐", hint: "办公室工作，几乎不运动", factor: 1.2 },
+  light: { label: "轻度活动", hint: "每周运动 1–3 天", factor: 1.375 },
+  moderate: { label: "中度活动", hint: "每周运动 3–5 天", factor: 1.55 },
+  active: { label: "高强度活动", hint: "每周高强度运动 6–7 天", factor: 1.725 },
+  "very-active": { label: "极高强度", hint: "体力劳动或每天训练两次", factor: 1.9 },
 } as const;
 export type Activity = keyof typeof ACTIVITIES;
 
 export const OBJECTIVES = {
-  lose: "Lose weight",
-  maintain: "Maintain",
-  gain: "Gain weight",
+  lose: "减脂",
+  maintain: "维持体重",
+  gain: "增肌/增重",
 } as const;
 export type Objective = keyof typeof OBJECTIVES;
 

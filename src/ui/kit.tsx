@@ -192,11 +192,11 @@ export function Ring({ value, goal, size = 176 }: { value: number; goal: number;
       </svg>
       <div className="absolute text-center">
         <div className="num text-3xl font-bold tracking-tight">{Math.round(value)}</div>
-        <div className="text-xs text-stone-500 dark:text-stone-400">of {goal} kcal</div>
+        <div className="text-xs text-stone-500 dark:text-stone-400">目标 {goal} 千卡</div>
         <div
           className={`num mt-1 text-xs font-semibold ${over ? "text-rose-600 dark:text-rose-400" : "text-brand-700 dark:text-brand-400"}`}
         >
-          {over ? `${-left} over` : `${left} left`}
+          {over ? `超出 ${-left}` : `还可吃 ${left}`}
         </div>
       </div>
     </div>
@@ -204,9 +204,9 @@ export function Ring({ value, goal, size = 176 }: { value: number; goal: number;
 }
 
 const MACROS = [
-  { key: "protein", label: "Protein", bar: "bg-protein" },
-  { key: "carbs", label: "Carbs", bar: "bg-carbs" },
-  { key: "fat", label: "Fat", bar: "bg-fat" },
+  { key: "protein", label: "蛋白质", bar: "bg-protein" },
+  { key: "carbs", label: "碳水化合物", bar: "bg-carbs" },
+  { key: "fat", label: "脂肪", bar: "bg-fat" },
 ] as const;
 
 export function MacroBars({ totals, goals }: { totals: Nutrients; goals: Nutrients }) {
@@ -240,9 +240,9 @@ export function MacroBars({ totals, goals }: { totals: Nutrients; goals: Nutrien
 export function MacroLine({ n, className = "" }: { n: Nutrients; className?: string }) {
   return (
     <span className={`num text-xs text-stone-500 dark:text-stone-400 ${className}`}>
-      <span className="text-protein">P</span> {Math.round(n.protein)} ·{" "}
-      <span className="text-carbs">C</span> {Math.round(n.carbs)} ·{" "}
-      <span className="text-fat">F</span> {Math.round(n.fat)} g
+      <span className="text-protein">蛋白</span> {Math.round(n.protein)} ·{" "}
+      <span className="text-carbs">碳水</span> {Math.round(n.carbs)} ·{" "}
+      <span className="text-fat">脂肪</span> {Math.round(n.fat)} g
     </span>
   );
 }

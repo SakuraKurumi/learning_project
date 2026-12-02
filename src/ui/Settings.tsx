@@ -10,12 +10,12 @@ import { Button, Notice, PageTitle } from "./kit";
 import { useApp } from "./state";
 
 const TEST_REASONS: Record<string, string> = {
-  auth: "The key was refused.",
-  cors: "Key refused or network: the request got no readable answer.",
-  http: "The provider answered with an error.",
-  timeout: "The provider did not answer in time.",
-  config: "Something is missing: a key, a model or an endpoint.",
-  insecure: "Plain http is only allowed to this machine (localhost).",
+  auth: "API Key 被拒绝，请检查是否填写正确。",
+  cors: "Key 被拒绝或网络跨域受限：未收到有效响应。",
+  http: "服务商返回了错误。",
+  timeout: "连接超时，服务商未及时响应。",
+  config: "配置不完整：缺少 API Key、模型或接口地址。",
+  insecure: "仅允许在本地（localhost）使用明文 http。",
 };
 
 export function Settings() {
@@ -34,13 +34,13 @@ export function Settings() {
     setSaved(
       r.ok
         ? r.persisted
-          ? "Saved."
+          ? "已保存。"
           : STORED_FOR_PAGE
         : r.reason === "incomplete"
-          ? "Pick a model and enter a key first."
+          ? "请先选择模型并填写 API Key。"
           : r.reason === "insecure-endpoint"
-            ? "Plain http is only allowed to localhost."
-            : "This endpoint URL is not valid.",
+            ? "仅允许 localhost 使用明文 http。"
+            : "接口地址（URL）格式无效。",
     );
   }
 
@@ -50,13 +50,13 @@ export function Settings() {
   return (
     <>
       <PageTitle
-        title="Settings"
-        subtitle="Bring your own model. Nothing goes through a server of ours: there is none."
+        title="设置"
+        subtitle="自带大模型 API Key，所有请求直接从浏览器发往你的模型服务商，不经过任何第三方服务器。"
       />
 
       <section className="card grid gap-4">
         <div className="flex items-center justify-between gap-3">
-          <h2 className="font-semibold">AI model</h2>
+          <h2 className="font-semibold">AI 模型</h2>
           <div
             className="grid shrink-0 grid-cols-2 gap-1 rounded-xl bg-stone-100 p-1 text-sm whitespace-nowrap dark:bg-stone-800"
             role="tablist"
@@ -70,7 +70,7 @@ export function Settings() {
                 onClick={() => llm.toggleCustom(custom)}
                 className={`rounded-lg px-3 py-1 font-medium ${d.custom === custom ? "bg-white shadow-sm dark:bg-stone-950" : "text-stone-500"}`}
               >
-                {custom ? "Local / custom" : "Provider"}
+                {custom ? "本地 / 自定义接口" : "内置服务商"}
               </button>
             ))}
           </div>
@@ -79,6 +79,18 @@ export function Settings() {
         {d.custom ? (
           <>
             <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                className="chip"
+                aria-pressed={d.customEndpoint === "https://ark.cn-beijing.volces.com/api/v3"}
+                onClick={() => {
+                  llm.setEndpoint("https://ark.cn-beijing.volces.com/api/v3");
+                  llm.setCustomModel("doubao-seed-2-1-lite-260915");
+                  llm.setLanguage("zh");
+                }}
+              >
+                豆包（火山方舟）
+              </button>
               {Object.values(ENDPOINT_PRESETS).map((p) => (
                 <button
                   key={p.id}
@@ -92,7 +104,7 @@ export function Settings() {
               ))}
             </div>
             <label>
-              <span className="label">Endpoint (OpenAI-compatible)</span>
+              <span className="label">接口地址（兼容 OpenAI 格式）</span>
               <input
                 className="input"
                 placeholder="http://localhost:11434/v1"
@@ -101,7 +113,7 @@ export function Settings() {
               />
             </label>
             <label>
-              <span className="label">Model</span>
+              <span className="label">模型名称</span>
               <input
                 className="input"
                 placeholder="llama3.2-vision"
@@ -113,22 +125,22 @@ export function Settings() {
         ) : (
           <>
             <label>
-              <span className="label">Provider</span>
+              <span className="label">服务商</span>
               <select
                 className="input"
                 value={d.providerId}
                 onChange={(e) => llm.selectProvider(e.target.value)}
                 disabled={state.catalogStatus === "loading"}
               >
-                {state.catalogStatus === "loading" ? <option>Loading the catalog…</option> : null}
-                <optgroup label="Recommended">
+                {state.catalogStatus === "loading" ? <option>正在加载模型目录…</option> : null}
+                <optgroup label="推荐">
                   {state.providers.recommended.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
                     </option>
                   ))}
                 </optgroup>
-                <optgroup label="Others">
+                <optgroup label="其他">
                   {state.providers.others.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name}
@@ -139,18 +151,18 @@ export function Settings() {
             </label>
             {state.catalogStatus === "error" ? (
               <Notice tone="error">
-                The model catalog could not be loaded.{" "}
+                无法加载模型目录。{" "}
                 <button type="button" className="underline" onClick={() => llm.retryCatalog()}>
-                  Retry
+                  重试
                 </button>
               </Notice>
             ) : null}
             <div>
               <label>
-                <span className="label">Model</span>
+                <span className="label">模型</span>
                 <input
                   className="input mb-2"
-                  placeholder="Search models…"
+                  placeholder="搜索模型…"
                   value={state.search}
                   onChange={(e) => llm.setSearch(e.target.value)}
                 />
@@ -158,7 +170,7 @@ export function Settings() {
               <div
                 className="max-h-56 overflow-y-auto rounded-xl border border-stone-200 dark:border-stone-800"
                 role="listbox"
-                aria-label="Models"
+                aria-label="模型列表"
               >
                 {models.map((m) => (
                   <button
@@ -177,19 +189,19 @@ export function Settings() {
                       {m.name}
                       {state.recommendedModel?.id === m.id ? (
                         <span className="ml-2 text-xs text-brand-700 dark:text-brand-400">
-                          recommended
+                          推荐
                         </span>
                       ) : null}
                     </span>
                     {vision(m.input) ? (
                       <span className="shrink-0 rounded-full bg-stone-100 px-2 py-0.5 text-[11px] text-stone-600 dark:bg-stone-800 dark:text-stone-300">
-                        photos
+                        支持识图
                       </span>
                     ) : null}
                   </button>
                 ))}
                 {models.length === 0 ? (
-                  <p className="px-3 py-2 text-sm text-stone-500">No model matches.</p>
+                  <p className="px-3 py-2 text-sm text-stone-500">没有匹配的模型。</p>
                 ) : null}
               </div>
             </div>
@@ -197,7 +209,7 @@ export function Settings() {
         )}
 
         <label>
-          <span className="label">API key{d.custom ? " (optional for local servers)" : ""}</span>
+          <span className="label">API Key{d.custom ? "（本地服务可留空）" : ""}</span>
           <input
             className="input font-mono"
             type="password"
@@ -214,12 +226,11 @@ export function Settings() {
             checked={d.rememberKey}
             onChange={(e) => llm.setRememberKey(e.target.checked)}
           />
-          Remember the key on this device (encrypted). Otherwise it is forgotten when the tab
-          closes.
+          在本设备记住 API Key（加密保存）。不勾选则关闭标签页后自动清除。
         </label>
 
         <label>
-          <span className="label">AI answers in</span>
+          <span className="label">AI 回复语言</span>
           <select
             className="input"
             value={d.language}
@@ -235,7 +246,7 @@ export function Settings() {
 
         <div className="flex flex-wrap items-center gap-2">
           <Button onClick={() => void save()} disabled={!state.canSave}>
-            Save
+            保存
           </Button>
           <Button
             variant="secondary"
@@ -243,13 +254,13 @@ export function Settings() {
             disabled={!state.canTest}
             onClick={() => void llm.test()}
           >
-            Test connection
+            测试连接
           </Button>
           <Button
             variant="ghost"
-            onClick={() => void llm.clear().then(() => setSaved("Settings cleared."))}
+            onClick={() => void llm.clear().then(() => setSaved("已清除设置。"))}
           >
-            Forget
+            清除配置
           </Button>
           {saved ? (
             <span className="text-sm text-stone-600 dark:text-stone-300">{saved}</span>
@@ -258,22 +269,22 @@ export function Settings() {
         {state.testResult ? (
           state.testResult.ok ? (
             <Notice>
-              Connected
+              连接成功
               {state.testResult.modelCount
-                ? ` · ${state.testResult.modelCount} models available`
+                ? ` · 检测到 ${state.testResult.modelCount} 个可用模型`
                 : ""}
-              .
+              。
             </Notice>
           ) : (
             <Notice tone="error">
-              {TEST_REASONS[state.testResult.reason] ?? "The test failed."}
+              {TEST_REASONS[state.testResult.reason] ?? "连接测试失败。"}
               {state.testResult.message ? ` ${state.testResult.message}` : ""}
             </Notice>
           )
         ) : null}
         {settings ? (
           <p className="text-xs text-stone-500">
-            Photos and voice go to your model. Voice: {voiceLabel(voiceRoute(settings))}
+            照片和语音会直接发往你的模型。语音说明：{voiceLabel(voiceRoute(settings))}
           </p>
         ) : null}
       </section>
@@ -281,12 +292,9 @@ export function Settings() {
       <GitHubSync />
 
       <section className="card mt-4 grid gap-3">
-        <h2 className="font-semibold">Your data</h2>
+        <h2 className="font-semibold">你的数据</h2>
         <p className="text-sm text-stone-600 dark:text-stone-300">
-          {entries.length} meals, your profile, goals and the coach conversation are stored in this
-          browser (IndexedDB), and in your GitHub repository when sync is on. Photos are sent to
-          your model to be estimated, then kept as small thumbnails. Deleting here leaves the GitHub
-          copy as it is.
+          当前已保存 {entries.length} 条饮食记录，连同个人资料、目标和 AI 教练对话均存储在当前浏览器（IndexedDB）中；开启同步后也会备份到你的 GitHub 仓库。照片在估算后仅保留小缩略图。在此删除不会影响 GitHub 上的备份。
         </p>
         <div className="flex flex-wrap gap-2">
           {confirmReset ? (
@@ -295,22 +303,22 @@ export function Settings() {
                 variant="danger"
                 onClick={() => void resetAll().then(() => setConfirmReset(false))}
               >
-                Yes, delete everything
+                确认删除全部数据
               </Button>
               <Button variant="ghost" onClick={() => setConfirmReset(false)}>
-                Cancel
+                取消
               </Button>
             </>
           ) : (
             <Button variant="danger" icon="trash" onClick={() => setConfirmReset(true)}>
-              Delete all my data
+              删除我的所有数据
             </Button>
           )}
         </div>
       </section>
 
       <p className="mt-6 text-center text-xs text-stone-400">
-        Open source ·{" "}
+        开源项目 ·{" "}
         <a
           className="underline"
           href="https://github.com/maxgfr/calorie-ai-tracker"
@@ -321,7 +329,7 @@ export function Settings() {
         </a>{" "}
         ·{" "}
         <a className="underline" href="./demo.mp4" target="_blank" rel="noreferrer">
-          Demo video
+          演示视频
         </a>
       </p>
     </>
@@ -343,13 +351,12 @@ function GitHubSync() {
 
   return (
     <section className="card mt-4 grid gap-3">
-      <h2 className="font-semibold">Sync with GitHub</h2>
+      <h2 className="font-semibold">GitHub 多设备同步</h2>
       {sync.target ? (
         <>
           <p className="text-sm text-stone-600 dark:text-stone-300">
-            Synced with <span className="font-mono">{sync.target.repo}</span>, file{" "}
-            <span className="font-mono">{sync.target.path}</span>, after each change and when you
-            come back to the app.
+            已同步至仓库 <span className="font-mono">{sync.target.repo}</span>，文件{" "}
+            <span className="font-mono">{sync.target.path}</span>，每次修改及重新打开应用时会自动同步。
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -358,16 +365,16 @@ function GitHubSync() {
               disabled={sync.syncing}
               onClick={() => void syncNow()}
             >
-              Sync now
+              立即同步
             </Button>
             <Button variant="ghost" onClick={() => void disconnectSync()}>
-              Disconnect
+              断开连接
             </Button>
             <span className="text-sm text-stone-600 dark:text-stone-300">
               {sync.syncing
-                ? "Syncing…"
+                ? "同步中…"
                 : sync.lastSync
-                  ? `Last synced ${new Date(sync.lastSync).toLocaleString()}.`
+                  ? `上次同步：${new Date(sync.lastSync).toLocaleString("zh-CN")}。`
                   : null}
             </span>
           </div>
@@ -375,24 +382,22 @@ function GitHubSync() {
       ) : (
         <>
           <p className="text-sm text-stone-600 dark:text-stone-300">
-            Keep your meals, profile, goals and coach conversation in a file of a GitHub repository,
-            and find them on every device. Use a <strong>private</strong> repository and a{" "}
+            可将饮食记录、目标和对话保存在你自己的 GitHub 仓库文件中，实现跨设备同步。建议使用 <strong>私有（Private）</strong> 仓库并创建一个{" "}
             <a
               className="underline"
               href="https://github.com/settings/personal-access-tokens/new"
               target="_blank"
               rel="noreferrer"
             >
-              fine-grained token
+              细粒度访问令牌（Fine-grained token）
             </a>{" "}
-            limited to it, with the permission Contents: read and write. The token is encrypted on
-            this device and only ever sent to GitHub.
+            ，仅授予该仓库的 Contents 读写权限。令牌会在本设备加密保存，仅发送至 GitHub。
           </p>
           <label>
-            <span className="label">Repository</span>
+            <span className="label">仓库名称</span>
             <input
               className="input font-mono"
-              placeholder="you/calorie-data"
+              placeholder="你的用户名/calorie-data"
               autoComplete="off"
               spellCheck={false}
               value={repo}
@@ -400,7 +405,7 @@ function GitHubSync() {
             />
           </label>
           <label>
-            <span className="label">File</span>
+            <span className="label">文件路径</span>
             <input
               className="input font-mono"
               autoComplete="off"
@@ -410,7 +415,7 @@ function GitHubSync() {
             />
           </label>
           <label>
-            <span className="label">GitHub token</span>
+            <span className="label">GitHub Token</span>
             <input
               className="input font-mono"
               type="password"
@@ -422,7 +427,7 @@ function GitHubSync() {
           </label>
           <div>
             <Button busy={sync.syncing} disabled={!canConnect} onClick={() => void connect()}>
-              Connect and sync
+              连接并同步
             </Button>
           </div>
         </>

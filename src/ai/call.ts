@@ -14,7 +14,13 @@ import {
   loadModel,
 } from "llm-connect";
 import type { z } from "zod";
+import { arkModel } from "./ark";
 import { capabilitiesOf } from "./settings";
+
+/** The model the settings point to, with Ark's thinking disabled when on Doubao. */
+export async function modelOf(ctx: CallContext): Promise<LanguageModel> {
+  return ctx.model ?? arkModel(ctx.settings) ?? (await loadModel(ctx.settings));
+}
 
 export interface CallContext {
   settings: LlmSettings;
@@ -103,7 +109,7 @@ export async function structured<S extends z.ZodType>(
   const capabilities = preflight(ctx, messages);
   try {
     const res = await generateText({
-      model: ctx.model ?? (await loadModel(ctx.settings)),
+      model: await modelOf(ctx),
       instructions,
       messages,
       output: Output.object({ schema, name }),

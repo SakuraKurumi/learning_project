@@ -24,7 +24,24 @@ export const llm = createLlmSettingsStore({
 
 let loaded: Promise<unknown> | null = null;
 export function loadLlmSettings(): Promise<unknown> {
-  loaded ??= llm.load().catch(() => null);
+  loaded ??= llm
+    .load()
+    .then(async () => {
+      if (savedSettings()) return;
+      const endpoint = import.meta.env.VITE_DEFAULT_ENDPOINT as string | undefined;
+      const model = import.meta.env.VITE_DEFAULT_MODEL as string | undefined;
+      const apiKey = import.meta.env.VITE_DEFAULT_API_KEY as string | undefined;
+      if (!endpoint || !model || !apiKey) return;
+      llm.open();
+      llm.toggleCustom(true);
+      llm.setEndpoint(endpoint);
+      llm.setCustomModel(model);
+      llm.setApiKey(apiKey);
+      llm.setRememberKey(true);
+      llm.setLanguage("zh");
+      await llm.save();
+    })
+    .catch(() => null);
   return loaded;
 }
 

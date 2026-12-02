@@ -1,9 +1,9 @@
 /** A meal from words, a photo or both: foods, portions, calories and macros. */
 import { type ModelMessage, streamText } from "ai";
-import { callOptions, languageName, loadModel, WEB_SEARCH_TOOL, webSearchTools } from "llm-connect";
+import { callOptions, languageName, WEB_SEARCH_TOOL, webSearchTools } from "llm-connect";
 import type { MealType } from "../data/model";
 import { roundItem } from "../data/stats";
-import { type CallContext, canSearch, preflight, structured } from "./call";
+import { type CallContext, canSearch, modelOf, preflight, structured } from "./call";
 import { type MealAnswer, mealSchema } from "./schema";
 
 export interface ModelImage {
@@ -55,7 +55,7 @@ export async function lookUpMeal(
   let text = "";
   try {
     const result = streamText({
-      model: ctx.model ?? (await loadModel(ctx.settings)),
+      model: await modelOf(ctx),
       instructions: LOOKUP_INSTRUCTIONS,
       messages,
       tools: await webSearchTools(capabilities.webSearch, { maxUses: SEARCHES }),

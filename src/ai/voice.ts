@@ -23,12 +23,12 @@ export function voiceRoute(
 }
 
 export const NO_VOICE =
-  "This model does not take audio and its provider has no transcription. Pick a model that hears (Gemini) or a provider that transcribes (OpenAI, Mistral, Groq) in Settings, or type the meal.";
+  "当前模型不支持音频输入，且服务商不支持语音转文字。请在设置中选择支持音频的模型（如 Gemini）或支持转写的服务商（如 OpenAI、Mistral、Groq），或直接打字记录。";
 
 export function voiceLabel(route: VoiceRoute | null): string {
-  if (route === "audio") return "The recording goes straight to your model.";
+  if (route === "audio") return "录音将直接发送给你的模型识别。";
   if (route === "transcribe")
-    return "Your provider transcribes the recording, then your model reads it.";
+    return "先由服务商将录音转为文字，再交给模型估算热量。";
   return NO_VOICE;
 }
 

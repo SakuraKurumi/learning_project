@@ -16,6 +16,13 @@ export interface Draft {
 
 const EMPTY_ITEM: FoodItem = { name: "", quantity: "", kcal: 0, protein: 0, carbs: 0, fat: 0 };
 const NUMBERS = ["kcal", "protein", "carbs", "fat"] as const;
+const MEAL_TYPE_LABELS: Record<MealType, string> = {
+  breakfast: "早餐",
+  lunch: "午餐",
+  dinner: "晚餐",
+  snack: "加餐/零食",
+};
+const CONFIDENCE_LABELS = { low: "低", medium: "中", high: "高" } as const;
 
 function NumberCell({
   value,
@@ -50,7 +57,7 @@ export function MealEditor({
   onCancel,
   saving = false,
   correcting = false,
-  saveLabel = "Save meal",
+  saveLabel = "保存记录",
 }: {
   draft: Draft;
   onChange: (d: Draft) => void;
@@ -70,7 +77,7 @@ export function MealEditor({
     <div className="card grid gap-4">
       <div className="grid gap-3 sm:grid-cols-[1fr_auto_auto]">
         <label>
-          <span className="label">Meal</span>
+          <span className="label">餐食名称</span>
           <input
             className="input"
             value={draft.title}
@@ -78,7 +85,7 @@ export function MealEditor({
           />
         </label>
         <label>
-          <span className="label">Type</span>
+          <span className="label">餐次</span>
           <select
             className="input"
             value={draft.mealType}
@@ -86,14 +93,13 @@ export function MealEditor({
           >
             {MEAL_TYPES.map((t) => (
               <option key={t} value={t}>
-                {t[0]?.toUpperCase()}
-                {t.slice(1)}
+                {MEAL_TYPE_LABELS[t]}
               </option>
             ))}
           </select>
         </label>
         <label>
-          <span className="label">Day</span>
+          <span className="label">日期</span>
           <input
             className="input"
             type="date"
@@ -107,12 +113,12 @@ export function MealEditor({
         <table className="w-full min-w-[36rem] text-sm">
           <thead>
             <tr className="text-left text-xs text-stone-500 dark:text-stone-400">
-              <th className="pb-1 font-medium">Food</th>
-              <th className="pb-1 font-medium">Portion</th>
-              <th className="w-20 pb-1 text-right font-medium">kcal</th>
-              <th className="w-16 pb-1 text-right font-medium text-protein">P g</th>
-              <th className="w-16 pb-1 text-right font-medium text-carbs">C g</th>
-              <th className="w-16 pb-1 text-right font-medium text-fat">F g</th>
+              <th className="pb-1 font-medium">食物</th>
+              <th className="pb-1 font-medium">分量</th>
+              <th className="w-20 pb-1 text-right font-medium">千卡</th>
+              <th className="w-16 pb-1 text-right font-medium text-protein">蛋白 g</th>
+              <th className="w-16 pb-1 text-right font-medium text-carbs">碳水 g</th>
+              <th className="w-16 pb-1 text-right font-medium text-fat">脂肪 g</th>
               <th className="w-8" />
             </tr>
           </thead>
@@ -123,7 +129,7 @@ export function MealEditor({
                 <td className="py-1 pr-1">
                   <input
                     className="input px-2"
-                    aria-label="Food"
+                    aria-label="食物"
                     value={item.name}
                     onChange={(e) => setItem(i, { ...item, name: e.target.value })}
                   />
@@ -131,7 +137,7 @@ export function MealEditor({
                 <td className="py-1 pr-1">
                   <input
                     className="input px-2"
-                    aria-label="Portion"
+                    aria-label="分量"
                     value={item.quantity}
                     onChange={(e) => setItem(i, { ...item, quantity: e.target.value })}
                   />
@@ -149,7 +155,7 @@ export function MealEditor({
                   <button
                     type="button"
                     className="rounded-lg p-1.5 text-stone-400 hover:text-rose-600"
-                    aria-label={`Remove ${item.name || "item"}`}
+                    aria-label={`移除 ${item.name || "该项"}`}
                     onClick={() =>
                       onChange({ ...draft, items: draft.items.filter((_, j) => j !== i) })
                     }
@@ -168,7 +174,7 @@ export function MealEditor({
                   className="chip"
                   onClick={() => onChange({ ...draft, items: [...draft.items, EMPTY_ITEM] })}
                 >
-                  + Add a food
+                  + 添加一项食物
                 </button>
               </td>
               <td className="num pt-2 text-right">{Math.round(totals.kcal)}</td>
@@ -185,7 +191,7 @@ export function MealEditor({
         <p className="text-sm text-stone-600 dark:text-stone-300">
           {draft.confidence ? (
             <span className="mr-2 rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium dark:bg-stone-800">
-              {draft.confidence} confidence
+              置信度：{CONFIDENCE_LABELS[draft.confidence]}
             </span>
           ) : null}
           {draft.notes}
@@ -202,7 +208,7 @@ export function MealEditor({
         >
           <input
             className="input"
-            placeholder="Tell the AI what to fix: “it was a double portion”, “no butter”…"
+            placeholder="告诉 AI 哪里需要修正：例如“其实是双倍分量”、“没放黄油”…"
             value={correction}
             onChange={(e) => setCorrection(e.target.value)}
           />
@@ -213,7 +219,7 @@ export function MealEditor({
             busy={correcting}
             disabled={!correction.trim()}
           >
-            Fix
+            修正
           </Button>
         </form>
       ) : null}
@@ -223,7 +229,7 @@ export function MealEditor({
         <div className="flex gap-2">
           {onCancel ? (
             <Button variant="ghost" onClick={onCancel}>
-              Cancel
+              取消
             </Button>
           ) : null}
           <Button

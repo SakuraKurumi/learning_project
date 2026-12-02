@@ -103,15 +103,15 @@ export function Goals() {
   return (
     <>
       <PageTitle
-        title="Goals"
-        subtitle="Tell the AI about you; it proposes daily targets you can adjust."
+        title="目标设置"
+        subtitle="填写你的基本情况，AI 会为你推荐每日热量和营养目标，你也可以随时手动微调。"
       />
 
       <section className="card grid gap-4">
-        <h2 className="font-semibold">About you</h2>
+        <h2 className="font-semibold">个人资料</h2>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <label>
-            <span className="label">Sex</span>
+            <span className="label">性别</span>
             <select
               className="input"
               value={profile.sex}
@@ -119,21 +119,21 @@ export function Goals() {
             >
               {SEXES.map((s) => (
                 <option key={s} value={s}>
-                  {s === "female" ? "Female" : "Male"}
+                  {s === "female" ? "女" : "男"}
                 </option>
               ))}
             </select>
           </label>
           <NumberField
-            label="Age"
-            unit="years"
+            label="年龄"
+            unit="岁"
             value={profile.age}
             min={14}
             max={110}
             onChange={(n) => set("age", n)}
           />
           <NumberField
-            label="Height"
+            label="身高"
             unit="cm"
             value={profile.heightCm}
             min={100}
@@ -141,7 +141,7 @@ export function Goals() {
             onChange={(n) => set("heightCm", n)}
           />
           <NumberField
-            label="Weight"
+            label="体重"
             unit="kg"
             value={profile.weightKg}
             min={30}
@@ -150,7 +150,7 @@ export function Goals() {
           />
         </div>
         <div>
-          <span className="label">Activity</span>
+          <span className="label">日常活动量</span>
           <div className="flex flex-wrap gap-2">
             {(Object.keys(ACTIVITIES) as Activity[]).map((a) => (
               <button
@@ -168,7 +168,7 @@ export function Goals() {
           <p className="mt-1 text-xs text-stone-500">{ACTIVITIES[profile.activity].hint}</p>
         </div>
         <div>
-          <span className="label">Objective</span>
+          <span className="label">当前目标</span>
           <div className="flex flex-wrap gap-2">
             {(Object.keys(OBJECTIVES) as Objective[]).map((o) => (
               <button
@@ -184,19 +184,19 @@ export function Goals() {
           </div>
         </div>
         <label>
-          <span className="label">Anything else for the AI</span>
+          <span className="label">补充给 AI 的说明</span>
           <textarea
             className="input min-h-20"
-            placeholder="“Weight training 4× a week”, “vegetarian”, “lose 5 kg by summer, slowly”…"
+            placeholder="例如：“每周力量训练 4 次”、“不吃香菜和内脏”、“想在夏天前慢慢减掉 5 公斤”…"
             value={profile.notes}
             onChange={(e) => set("notes", e.target.value)}
           />
         </label>
         <p className="text-sm text-stone-600 dark:text-stone-300">
-          Maintenance estimate:{" "}
-          <strong className="num">{Math.round(maintenanceKcal(profile))} kcal</strong> a day
-          (Mifflin–St Jeor). Baseline for your objective:{" "}
-          <span className="num">{baseline.kcal} kcal</span>.
+          每日维持热量估算：{" "}
+          <strong className="num">{Math.round(maintenanceKcal(profile))} 千卡</strong>
+          （Mifflin–St Jeor 公式）。对应当前目标的基础推荐：{" "}
+          <span className="num">{baseline.kcal} 千卡</span>。
         </p>
         <div className="flex flex-wrap gap-2">
           <Button
@@ -205,41 +205,41 @@ export function Goals() {
             disabled={!settings}
             onClick={() => void askAi()}
           >
-            Suggest goals with AI
+            让 AI 推荐目标
           </Button>
           <Button variant="secondary" onClick={() => setGoals(baseline)}>
-            Use the baseline
+            使用基础公式值
           </Button>
         </div>
         {!settings ? (
-          <Notice tone="warn">Connect a model in Settings to get AI suggestions.</Notice>
+          <Notice tone="warn">请先在“设置”中连接 AI 模型，才能获取 AI 目标推荐。</Notice>
         ) : null}
         {error ? <Notice tone="error">{error}</Notice> : null}
       </section>
 
       <section className="card mt-4 grid gap-4">
-        <h2 className="font-semibold">Daily goals</h2>
+        <h2 className="font-semibold">每日目标</h2>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <NumberField
-            label="Calories"
-            unit="kcal"
+            label="热量"
+            unit="千卡"
             value={goals.kcal}
             onChange={(n) => setGoals({ ...goals, kcal: n })}
           />
           <NumberField
-            label="Protein"
+            label="蛋白质"
             unit="g"
             value={goals.protein}
             onChange={(n) => setGoals({ ...goals, protein: n })}
           />
           <NumberField
-            label="Carbs"
+            label="碳水化合物"
             unit="g"
             value={goals.carbs}
             onChange={(n) => setGoals({ ...goals, carbs: n })}
           />
           <NumberField
-            label="Fat"
+            label="脂肪"
             unit="g"
             value={goals.fat}
             onChange={(n) => setGoals({ ...goals, fat: n })}
@@ -247,16 +247,16 @@ export function Goals() {
         </div>
         {Math.abs(macroKcal - goals.kcal) > goals.kcal * 0.08 ? (
           <Notice tone="warn">
-            The macros add up to <span className="num">{macroKcal}</span> kcal, not {goals.kcal}.
+            三大营养素折算总热量约为 <span className="num">{macroKcal}</span> 千卡，与目标热量 {goals.kcal} 千卡有偏差。
           </Notice>
         ) : null}
         {goals.rationale ? <Notice>{goals.rationale}</Notice> : null}
         <div className="flex items-center gap-3">
           <Button busy={busy === "save"} disabled={!dirty} onClick={() => void save()}>
-            Save
+            保存
           </Button>
           {savedAt && !dirty ? (
-            <span className="text-sm text-brand-700 dark:text-brand-400">Saved.</span>
+            <span className="text-sm text-brand-700 dark:text-brand-400">已保存。</span>
           ) : null}
         </div>
         {saveError ? <Notice tone="error">{saveError}</Notice> : null}

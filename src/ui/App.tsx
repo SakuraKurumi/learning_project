@@ -12,11 +12,11 @@ import { useApp } from "./state";
 import { Week } from "./Week";
 
 const NAV: { route: Route; label: string; icon: IconName; match: Route["name"][] }[] = [
-  { route: { name: "day" }, label: "Today", icon: "today", match: ["day", "edit"] },
-  { route: { name: "week" }, label: "Week", icon: "week", match: ["week"] },
-  { route: { name: "log" }, label: "Log", icon: "plus", match: ["log"] },
-  { route: { name: "goals" }, label: "Goals", icon: "target", match: ["goals"] },
-  { route: { name: "coach" }, label: "Coach", icon: "chat", match: ["coach"] },
+  { route: { name: "day" }, label: "今天", icon: "today", match: ["day", "edit"] },
+  { route: { name: "week" }, label: "本周", icon: "week", match: ["week"] },
+  { route: { name: "log" }, label: "记一餐", icon: "plus", match: ["log"] },
+  { route: { name: "goals" }, label: "目标", icon: "target", match: ["goals"] },
+  { route: { name: "coach" }, label: "AI 教练", icon: "chat", match: ["coach"] },
 ];
 
 function View({ route }: { route: Route }) {
@@ -71,12 +71,12 @@ export function App() {
             href={href({ name: "settings" })}
             aria-current={route.name === "settings" ? "page" : undefined}
             className="ml-auto flex max-w-[50%] items-center gap-2 rounded-full border border-stone-300 px-3 py-1 text-xs text-stone-600 transition hover:border-brand-500 dark:border-stone-700 dark:text-stone-300"
-            title="AI settings"
+            title="AI 设置"
           >
             <span
               className={`size-2 shrink-0 rounded-full ${settings ? "bg-brand-500" : "bg-amber-500"}`}
             />
-            <span className="truncate">{settings ? modelLabel(settings) : "Connect a model"}</span>
+            <span className="truncate">{settings ? modelLabel(settings) : "连接 AI 模型"}</span>
             <Icon name="gear" className="size-4 shrink-0" />
           </a>
         </div>
