@@ -11,9 +11,8 @@ import { NOT_STORED } from "../data/db";
 import { type EntrySource, MEAL_TYPES, type MealType, newId } from "../data/model";
 import { Button, Icon, type IconName, Notice, PageTitle } from "./kit";
 import { type Draft, MealEditor } from "./MealEditor";
-import { go, href } from "./router";
+import { go } from "./router";
 import { useApp } from "./state";
-
 type Mode = "text" | "photo" | "voice";
 
 const MODES: { id: Mode; label: string; icon: IconName }[] = [
@@ -339,7 +338,7 @@ export function Log({ date }: { date?: string | undefined }) {
                 onClick={() => setLog({ mode: m.id })}
                 className={`flex items-center justify-center gap-2 rounded-lg py-2 text-sm font-medium transition ${
                   mode === m.id
-                    ? "bg-white shadow-sm dark:bg-stone-950"
+                    ? "bg-white shadow-sm dark:bg-brand-900/70 dark:text-brand-200"
                     : "text-stone-500 hover:text-stone-800 dark:hover:text-stone-200"
                 }`}
               >
@@ -485,12 +484,7 @@ export function Log({ date }: { date?: string | undefined }) {
         </div>
       ) : null}
 
-      <p className="mt-6 text-center text-xs text-stone-400">
-        热量估算仅供参考。{" "}
-        <a className="underline" href={href({ name: "day" })}>
-          返回今天
-        </a>
-      </p>
+      <p className="mt-6 text-center text-xs text-stone-400">热量估算仅供参考。</p>
     </>
   );
 }

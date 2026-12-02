@@ -50,10 +50,8 @@ export function App() {
             href={href({ name: "day" })}
             className="flex items-center gap-2 font-bold tracking-tight"
           >
-            <img src="./icon.svg" alt="" className="size-7" />
-            <span>
-              calorie<span className="text-brand-700 dark:text-brand-400">ai</span>
-            </span>
+            <img src="./icon.svg" alt="爱之歌·食记" className="size-7 rounded-lg" />
+            <span>爱之歌·食记</span>
           </a>
           <nav className="hidden flex-1 items-center gap-1 sm:flex" aria-label="Main">
             {NAV.map((n) => (
@@ -61,7 +59,7 @@ export function App() {
                 key={n.label}
                 href={href(n.route)}
                 aria-current={n.match.includes(route.name) ? "page" : undefined}
-                className="rounded-lg px-3 py-1.5 text-sm font-medium text-stone-600 transition hover:bg-stone-200/70 aria-[current=page]:bg-stone-900 aria-[current=page]:text-white dark:text-stone-300 dark:hover:bg-stone-800 dark:aria-[current=page]:bg-white dark:aria-[current=page]:text-stone-900"
+                className="rounded-lg px-3 py-1.5 text-sm font-medium text-stone-600 transition hover:bg-stone-200/70 aria-[current=page]:bg-stone-900 aria-[current=page]:text-white dark:text-stone-300 dark:hover:bg-stone-800 dark:aria-[current=page]:bg-brand-900/70 dark:aria-[current=page]:text-brand-300"
               >
                 {n.label}
               </a>

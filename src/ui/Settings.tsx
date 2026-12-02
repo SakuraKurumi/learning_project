@@ -68,7 +68,7 @@ export function Settings() {
                 role="tab"
                 aria-selected={d.custom === custom}
                 onClick={() => llm.toggleCustom(custom)}
-                className={`rounded-lg px-3 py-1 font-medium ${d.custom === custom ? "bg-white shadow-sm dark:bg-stone-950" : "text-stone-500"}`}
+                className={`rounded-lg px-3 py-1 font-medium ${d.custom === custom ? "bg-white shadow-sm dark:bg-brand-900/70 dark:text-brand-200" : "text-stone-500"}`}
               >
                 {custom ? "本地 / 自定义接口" : "内置服务商"}
               </button>
@@ -326,10 +326,6 @@ export function Settings() {
           rel="noreferrer"
         >
           github.com/maxgfr/calorie-ai-tracker
-        </a>{" "}
-        ·{" "}
-        <a className="underline" href="./demo.mp4" target="_blank" rel="noreferrer">
-          演示视频
         </a>
       </p>
     </>

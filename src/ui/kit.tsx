@@ -48,7 +48,7 @@ export function Icon({ name, className = "size-5" }: { name: IconName; className
   );
 }
 
-type Variant = "primary" | "secondary" | "ghost" | "danger";
+type Variant = "primary" | "secondary" | "ghost" | "danger" | "accent-outline";
 
 const VARIANTS: Record<Variant, string> = {
   primary:
@@ -58,6 +58,8 @@ const VARIANTS: Record<Variant, string> = {
   ghost:
     "text-stone-600 hover:bg-stone-100 hover:text-stone-900 dark:text-stone-300 dark:hover:bg-stone-800 dark:hover:text-white",
   danger: "text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950",
+  "accent-outline":
+    "border border-brand-500/60 bg-transparent text-brand-700 hover:bg-brand-50 dark:border-brand-400/50 dark:text-brand-400 dark:hover:bg-brand-900/20",
 };
 
 export function Button({
@@ -176,7 +178,7 @@ export function Ring({ value, goal, size = 176 }: { value: number; goal: number;
           r={r}
           fill="none"
           strokeWidth={stroke}
-          className="stroke-stone-200 dark:stroke-stone-800"
+          className="stroke-stone-200 dark:stroke-[#333333]"
         />
         <circle
           cx={size / 2}

@@ -103,6 +103,7 @@ export function Day({ date }: { date?: string | undefined }) {
           <MacroBars totals={totals} goals={goals} />
           <Button
             className="mt-5 w-full sm:w-auto"
+            variant="accent-outline"
             icon="plus"
             onClick={() => go({ name: "log", ...(day !== today ? { date: day } : {}) })}
           >
@@ -131,18 +132,6 @@ export function Day({ date }: { date?: string | undefined }) {
             <p className="mt-1">
               打字、拍照或语音都可以，例如：“一碗番茄炒蛋盖饭配一杯无糖美式”。
             </p>
-            {entries.length === 0 ? (
-              <p className="mt-3">
-                <a
-                  className="font-medium text-brand-700 underline underline-offset-2 dark:text-brand-400"
-                  href="./demo.mp4"
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  观看 30 秒演示视频
-                </a>
-              </p>
-            ) : null}
           </div>
         ) : (
           MEAL_TYPES.map((type) => {
