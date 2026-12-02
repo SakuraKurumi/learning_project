@@ -80,7 +80,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile>(DEFAULT_PROFILE);
   const [goals, setGoals] = useState<Goals>(DEFAULT_GOALS);
   const [sync, setSync] = useState<SyncStatus>(NO_SYNC);
-  const [cloud, setCloud] = useState<CloudStatus>(NO_CLOUD);
+  // 同步读取本地登录态，作为初始值：已登录的应用直接进入，未登录的由 App 渲染登录页
+  const [cloud, setCloud] = useState<CloudStatus>(() => ({ ...NO_CLOUD, user: tcb.cloudUser() }));
   const [revision, setRevision] = useState(0);
   const syncConfig = useRef<SyncConfig | null>(null);
   const running = useRef<Promise<boolean> | null>(null);

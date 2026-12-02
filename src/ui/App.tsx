@@ -1,15 +1,82 @@
 /** The shell: header, navigation (a bottom bar on phones), and the current view. */
+import { useState } from "react";
 import { modelLabel } from "../ai/settings";
 import { Coach } from "./Coach";
 import { Day } from "./Day";
 import { Edit } from "./Edit";
 import { Goals } from "./Goals";
-import { Icon, type IconName, Spinner } from "./kit";
+import { Button, Icon, type IconName, Notice, Spinner } from "./kit";
 import { Log } from "./Log";
 import { href, type Route, useRoute } from "./router";
 import { Settings } from "./Settings";
 import { useApp } from "./state";
 import { Week } from "./Week";
+
+/** 强制登录：未登录时整站只显示这一页。账号由群主在后台创建。 */
+function LoginView() {
+  const { cloud, cloudSignIn } = useApp();
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const disabled = busy || !username.trim() || !password.trim();
+
+  return (
+    <div className="grid min-h-dvh place-items-center bg-stone-50 px-6 dark:bg-stone-950">
+      <div className="w-full max-w-sm">
+        <div className="mb-6 flex items-center justify-center gap-2">
+          <img src="./icon.svg" alt="" className="size-12 rounded-xl" />
+          <span className="text-2xl font-bold tracking-tight">爱之歌·食记</span>
+        </div>
+        <div className="card grid gap-3 p-5">
+          <p className="text-sm text-stone-500 dark:text-stone-400">
+            登录后记录会自动保存到云端，换设备登录同一账号即可恢复。账号请联系群主创建。
+          </p>
+          <label className="grid gap-1">
+            <span className="text-xs font-medium text-stone-500 dark:text-stone-400">用户名</span>
+            <input
+              className="input"
+              placeholder="用户名"
+              autoComplete="username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+            />
+          </label>
+          <label className="grid gap-1">
+            <span className="text-xs font-medium text-stone-500 dark:text-stone-400">密码</span>
+            <input
+              className="input"
+              type="password"
+              placeholder="密码"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !disabled) {
+                  setBusy(true);
+                  void cloudSignIn(username.trim(), password).finally(() => setBusy(false));
+                }
+              }}
+            />
+          </label>
+          <Button
+            busy={busy}
+            disabled={disabled}
+            onClick={() => {
+              setBusy(true);
+              void cloudSignIn(username.trim(), password).finally(() => setBusy(false));
+            }}
+          >
+            登录
+          </Button>
+          {cloud.error ? <Notice tone="error">{cloud.error}</Notice> : null}
+        </div>
+        <p className="mt-4 text-center text-xs text-stone-400">
+          你的记录只属于你自己：别人看不到，数据加密隔离存储。
+        </p>
+      </div>
+    </div>
+  );
+}
 
 const NAV: { route: Route; label: string; icon: IconName; match: Route["name"][] }[] = [
   { route: { name: "day" }, label: "今天", icon: "today", match: ["day", "edit"] },
@@ -40,7 +107,12 @@ function View({ route }: { route: Route }) {
 
 export function App() {
   const route = useRoute();
-  const { ready, settings } = useApp();
+  const { ready, settings, cloud } = useApp();
+
+  // 强制登录：未登录只显示登录页（登录后数据自动上云）
+  if (!cloud.user) {
+    return <LoginView />;
+  }
 
   return (
     <div className="min-h-dvh pb-24 sm:pb-8">
