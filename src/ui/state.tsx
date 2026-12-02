@@ -15,6 +15,7 @@ import {
   useState,
 } from "react";
 import { llm, loadLlmSettings, savedSettings } from "../ai/settings";
+import { getStoredAvatar, setStoredAvatar } from "../cloud/avatar";
 import * as tcb from "../cloud/tcb";
 import * as db from "../data/db";
 import {
@@ -169,11 +170,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
           return false;
         }
         const local = await db.exportSnapshot();
-        const remote = await tcb.pullSnapshot(user.uid);
+        const { snapshot: remote, avatar: remoteAvatar } = await tcb.pullSnapshot(user.uid);
         // 远端为空或不是有效快照（损坏的行）：只上传本地；否则双向合并
         const usable = !!remote && Array.isArray(remote.entries);
         const merged = usable ? merge(local, remote) : local;
         if (usable) await db.applySnapshot(merged);
+        if (remoteAvatar) setStoredAvatar(remoteAvatar);
+        await tcb.pushSnapshot(user.uid, merged, getStoredAvatar());
         await tcb.pushSnapshot(user.uid, merged);
         await reload();
         setRevision((r) => r + 1);

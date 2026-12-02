@@ -164,22 +164,48 @@ export async function cloudSignOut(): Promise<void> {
   clearSession();
 }
 
-/** 拉取云端快照；云端还没有数据时返回 null。 */
-export async function pullSnapshot(uid: string): Promise<Snapshot | null> {
+/** 拉取云端快照与头像；云端还没有数据时快照为 null。 */
+export async function pullSnapshot(
+  uid: string,
+): Promise<{ snapshot: Snapshot | null; avatar: string | null }> {
   const res = await authedFetch(
-    `/v1/rdb/rest/diary_snapshots?uid=eq.${encodeURIComponent(uid)}&select=data,updated_at`,
+    `/v1/rdb/rest/diary_snapshots?uid=eq.${encodeURIComponent(uid)}&select=uid,data,avatar,updated_at`,
   );
   if (!res.ok) throw new Error(`云端读取失败（HTTP ${res.status}）`);
-  const rows = (await res.json()) as Array<{ data: Snapshot }>;
-  return rows?.[0]?.data ?? null;
+  const rows = (await res.json()) as Array<{ data: Snapshot; avatar?: string }>;
+  const row = rows?.[0];
+  return { snapshot: row?.data ?? null, avatar: row?.avatar ?? null };
 }
 
-/** 把快照写入云端（按 uid 一行，存在则覆盖）。 */
-export async function pushSnapshot(uid: string, snapshot: Snapshot): Promise<void> {
+/** 保存头像到自己的数据行。 */
+export async function saveAvatarColumn(uid: string, avatar: string): Promise<void> {
+  const res = await authedFetch(
+    `/v1/rdb/rest/diary_snapshots?uid=eq.${encodeURIComponent(uid)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ avatar }),
+    },
+  );
+  if (!res.ok && res.status !== 204) {
+    throw new Error(`头像保存失败（HTTP ${res.status}）`);
+  }
+}
+
+/** 把快照写入云端（按 uid 一行，存在则覆盖；avatar 可选携带）。 */
+export async function pushSnapshot(
+  uid: string,
+  snapshot: Snapshot,
+  avatar?: string | null,
+): Promise<void> {
   const res = await authedFetch(`/v1/rdb/rest/diary_snapshots`, {
     method: "POST",
     headers: { Prefer: "resolution=merge-duplicates" },
-    body: JSON.stringify({ uid, data: snapshot, updated_at: new Date().toISOString() }),
+    body: JSON.stringify({
+      uid,
+      data: snapshot,
+      ...(avatar ? { avatar } : {}),
+      updated_at: new Date().toISOString(),
+    }),
   });
   if (!res.ok && res.status !== 204) {
     throw new Error(`云端写入失败（HTTP ${res.status}）`);

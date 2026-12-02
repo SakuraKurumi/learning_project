@@ -1,6 +1,7 @@
 /** The shell: header, navigation (a bottom bar on phones), and the current view. */
 import { useEffect, useState } from "react";
 import { modelLabel } from "../ai/settings";
+import { fileToAvatarDataUrl, getStoredAvatar, onAvatarChange, setStoredAvatar } from "../cloud/avatar";
 import * as tcb from "../cloud/tcb";
 import { Coach } from "./Coach";
 import { Day } from "./Day";
@@ -114,6 +115,10 @@ export function App() {
   const [nickname, setNickname] = useState("");
   const [nickSaved, setNickSaved] = useState(false);
   const [nickBusy, setNickBusy] = useState(false);
+  const [avatar, setAvatar] = useState<string | null>(() => getStoredAvatar());
+
+  // 头像变化（本机更换或云端同步拉取）时刷新显示
+  useEffect(() => onAvatarChange(() => setAvatar(getStoredAvatar())), []);
 
   // 登录后拉取昵称（顶栏头像旁显示）
   useEffect(() => {
@@ -132,6 +137,18 @@ export function App() {
       await tcb.updateNickname(nickname.trim());
       setNickSaved(true);
       setTimeout(() => setNickSaved(false), 2000);
+    } finally {
+      setNickBusy(false);
+    }
+  }
+
+  async function changeAvatar(file: File | undefined) {
+    if (!file || !uid) return;
+    setNickBusy(true);
+    try {
+      const dataUrl = await fileToAvatarDataUrl(file);
+      setStoredAvatar(dataUrl);
+      await tcb.saveAvatarColumn(uid, dataUrl);
     } finally {
       setNickBusy(false);
     }
@@ -171,9 +188,13 @@ export function App() {
             className="ml-auto flex max-w-[40%] items-center gap-1.5 rounded-full border border-stone-300 py-1 pl-1 pr-2.5 text-xs font-medium text-stone-700 transition hover:border-brand-500 dark:border-stone-700 dark:text-stone-200"
             title="个人资料"
           >
-            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-brand-600 text-[11px] font-bold text-white">
-              {(nickname || cloud.user?.username || "?").trim().slice(0, 1)}
-            </span>
+            {avatar ? (
+              <img src={avatar} alt="" className="size-6 shrink-0 rounded-full object-cover" />
+            ) : (
+              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-brand-600 text-[11px] font-bold text-white">
+                {(nickname || cloud.user?.username || "?").trim().slice(0, 1)}
+              </span>
+            )}
             <span className="truncate">{nickname || cloud.user?.username}</span>
           </button>
           <a
@@ -240,9 +261,31 @@ export function App() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-3">
-              <span className="grid size-12 place-items-center rounded-full bg-brand-600 text-lg font-bold text-white">
-                {(nickname || cloud.user?.username || "?").trim().slice(0, 1)}
-              </span>
+              <label className="relative cursor-pointer" title="更换头像">
+                {avatar ? (
+                  <img
+                    src={avatar}
+                    alt=""
+                    className="grid size-12 place-items-center rounded-full object-cover"
+                  />
+                ) : (
+                  <span className="grid size-12 place-items-center rounded-full bg-brand-600 text-lg font-bold text-white">
+                    {(nickname || cloud.user?.username || "?").trim().slice(0, 1)}
+                  </span>
+                )}
+                <span className="absolute inset-0 grid place-items-center rounded-full bg-black/40 text-[10px] font-medium text-white opacity-0 transition hover:opacity-100">
+                  更换
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    void changeAvatar(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
               <div className="min-w-0">
                 <div className="font-bold">个人资料</div>
                 <div className="truncate text-xs text-stone-500 dark:text-stone-400">
