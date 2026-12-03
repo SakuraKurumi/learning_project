@@ -191,6 +191,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       try {
         const user = await tcb.cloudSignIn(username, password);
         tcb.setLocalMode(false);
+        // 头像缓存是按浏览器存的，换账号先清掉，让头像严格跟账号走
+        setStoredAvatar(null);
         setCloud({ user, syncing: false, error: null, lastSync: null });
         await cloudSyncNow();
         // 登录后把昵称同步进自己的行，群友名单里显示的是昵称
@@ -213,6 +215,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const cloudSignOut = useCallback(async () => {
     await tcb.cloudSignOut();
     tcb.setLocalMode(false);
+    setStoredAvatar(null);
     setCloud(NO_CLOUD);
   }, []);
 
