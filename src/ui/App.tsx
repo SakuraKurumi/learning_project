@@ -17,7 +17,7 @@ import { useApp } from "./state";
 import { Week } from "./Week";
 
 /** 登录页：可登录（数据上云）或跳过登录（记录只存本机浏览器）。账号由群主在后台创建。 */
-function LoginView() {
+function LoginView({ onSkip }: { onSkip?: () => void } = {}) {
   const { cloud, cloudSignIn, cloudUseLocal } = useApp();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -75,7 +75,13 @@ function LoginView() {
           {cloud.error ? <Notice tone="error">{cloud.error}</Notice> : null}
         </div>
         <div className="mt-3 border-t border-stone-200 pt-4 text-center dark:border-stone-800">
-          <Button variant="ghost" onClick={cloudUseLocal}>
+          <Button
+            variant="ghost"
+            onClick={() => {
+              cloudUseLocal();
+              onSkip?.();
+            }}
+          >
             跳过登录，直接记录
           </Button>
           <p className="mt-2 text-xs text-stone-400">
@@ -290,9 +296,9 @@ export function App() {
       {profileOpen ? (
         <ProfileModal open onClose={() => setProfileOpen(false)} />
       ) : null}
-      {loginOpen && !cloud.user && !cloud.localMode ? (
+      {loginOpen && !cloud.user ? (
         <div className="fixed inset-0 z-50 overflow-auto bg-stone-50 dark:bg-stone-950">
-          <LoginView />
+          <LoginView onSkip={() => setLoginOpen(false)} />
         </div>
       ) : null}
     </div>
