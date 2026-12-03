@@ -1,5 +1,5 @@
 /** 群友页：互相查看公开的饮食记录、互相评价、接收评价提醒。 */
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { fileToPhotoDataUrl } from "../cloud/avatar";
 import * as tcb from "../cloud/tcb";
 import { addDays, dayKey, relativeDay } from "../data/dates";
@@ -594,30 +594,36 @@ function Comments({ targetUid, dateKey }: { targetUid: string; dateKey: string }
                   </span>
                   {renderBody(c, false)}
                 </div>
+                {replyTo?.scrollId === c.id ? (
+                  <div className="mt-2 rounded-xl bg-brand-50/70 p-2.5 ring-1 ring-brand-200 dark:bg-brand-900/30 dark:ring-brand-800">
+                    {composerBody}
+                  </div>
+                ) : null}
                 {repliesOf(c.id).length > 0 ? (
                   <ul className="mt-2.5 grid gap-2.5 pl-12">
                     {repliesOf(c.id).map((r) => (
-                      <li
-                        key={r.id}
-                        id={`comment-${r.id}`}
-                        className={`flex scroll-mt-28 items-start gap-2.5 rounded-xl p-1 transition-colors ${
-                          highlightId === r.id
-                            ? "bg-brand-50 ring-1 ring-brand-400 dark:bg-brand-900/40 dark:ring-brand-600"
-                            : ""
-                        }`}
-                      >
-                        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-stone-100 text-xs font-bold text-stone-600 dark:bg-stone-800 dark:text-stone-300">
-                          {(r.authorName || "友").trim().slice(0, 1)}
-                        </span>
-                        {renderBody(r, true)}
-                      </li>
+                      <Fragment key={r.id}>
+                        <li
+                          id={`comment-${r.id}`}
+                          className={`flex scroll-mt-28 items-start gap-2.5 rounded-xl p-1 transition-colors ${
+                            highlightId === r.id
+                              ? "bg-brand-50 ring-1 ring-brand-400 dark:bg-brand-900/40 dark:ring-brand-600"
+                              : ""
+                          }`}
+                        >
+                          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-stone-100 text-xs font-bold text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+                            {(r.authorName || "友").trim().slice(0, 1)}
+                          </span>
+                          {renderBody(r, true)}
+                        </li>
+                        {replyTo?.scrollId === r.id ? (
+                          <div className="rounded-xl bg-brand-50/70 p-2.5 ring-1 ring-brand-200 dark:bg-brand-900/30 dark:ring-brand-800">
+                            {composerBody}
+                          </div>
+                        ) : null}
+                      </Fragment>
                     ))}
                   </ul>
-                ) : null}
-                {replyTo?.rootId === c.id ? (
-                  <div className="mt-2.5 rounded-xl bg-brand-50/70 p-2.5 ring-1 ring-brand-200 dark:bg-brand-900/30 dark:ring-brand-800">
-                    {composerBody}
-                  </div>
                 ) : null}
               </li>
             ))}
