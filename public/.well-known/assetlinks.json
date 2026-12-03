@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.aison.shiji",
+    "sha256_cert_fingerprints": ["AB:37:5F:25:23:CB:8D:E5:19:B7:86:98:85:15:06:2B:40:38:A6:39:54:36:4E:73:62:8E:D6:83:FB:E5:BD:76"]
+  }
+}]

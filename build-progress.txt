@@ -1,0 +1,5 @@
+=== 爱之歌·食记 APK 编译进度（每15秒自动刷新）===
+更新时间: 17:09:13
+Gradle 组件下载缓存: 21M
+构建日志末行: (Use `node --trace-deprecation ...` to show where the warnin
+状态: ⏳ 下载/编译中（首次编译需下载约300MB组件）
