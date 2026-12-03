@@ -463,13 +463,18 @@ function Comments({ targetUid, dateKey }: { targetUid: string; dateKey: string }
       {items && items.length > 0 ? (
         <ul className="grid gap-4">
           {roots.map((c) => (
-            <li key={c.id} className="flex items-start gap-3 border-b border-stone-100 pb-4 last:border-0 last:pb-0 dark:border-stone-800">
-              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-stone-100 text-sm font-bold text-stone-600 dark:bg-stone-800 dark:text-stone-300">
-                {(c.authorName || "友").trim().slice(0, 1)}
-              </span>
-              {renderBody(c, false)}
+            <li
+              key={c.id}
+              className="border-b border-stone-100 pb-4 last:border-0 last:pb-0 dark:border-stone-800"
+            >
+              <div className="flex items-start gap-3">
+                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-stone-100 text-sm font-bold text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+                  {(c.authorName || "友").trim().slice(0, 1)}
+                </span>
+                {renderBody(c, false)}
+              </div>
               {repliesOf(c.id).length > 0 ? (
-                <ul className="mt-2 grid w-full gap-2.5 pl-12">
+                <ul className="mt-2.5 grid gap-2.5 pl-12">
                   {repliesOf(c.id).map((r) => (
                     <li key={r.id} className="flex items-start gap-2.5">
                       <span className="grid size-7 shrink-0 place-items-center rounded-full bg-stone-100 text-xs font-bold text-stone-600 dark:bg-stone-800 dark:text-stone-300">
