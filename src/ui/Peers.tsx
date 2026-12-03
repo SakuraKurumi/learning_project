@@ -389,6 +389,7 @@ function Comments({ targetUid, dateKey }: { targetUid: string; dateKey: string }
   const [replyTo, setReplyTo] = useState<{ rootId: string; name: string; indirect: boolean } | null>(
     null,
   );
+  const [flash, setFlash] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -415,6 +416,17 @@ function Comments({ targetUid, dateKey }: { targetUid: string; dateKey: string }
       pendingReply = null;
     }
   }, [dateKey]);
+
+  // 选定回复目标后：自动滚到那层楼并短暂高亮，输入框吸底就近可写
+  useEffect(() => {
+    if (!replyTo) return;
+    document
+      .getElementById(`comment-${replyTo.rootId}`)
+      ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setFlash(replyTo.rootId);
+    const t = setTimeout(() => setFlash(null), 1600);
+    return () => clearTimeout(t);
+  }, [replyTo]);
 
   async function send() {
     const body = text.trim();
@@ -490,79 +502,88 @@ function Comments({ targetUid, dateKey }: { targetUid: string; dateKey: string }
   );
 
   return (
-    <section className="card mt-4 grid gap-3 p-4">
-      <h2 className="font-semibold">评价（{items?.length ?? 0}）</h2>
-      {items && items.length > 0 ? (
-        <ul className="grid gap-4">
-          {roots.map((c) => (
-            <li
-              key={c.id}
-              className="border-b border-stone-100 pb-4 last:border-0 last:pb-0 dark:border-stone-800"
-            >
-              <div className="flex items-start gap-3">
-                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-stone-100 text-sm font-bold text-stone-600 dark:bg-stone-800 dark:text-stone-300">
-                  {(c.authorName || "友").trim().slice(0, 1)}
-                </span>
-                {renderBody(c, false)}
-              </div>
-              {repliesOf(c.id).length > 0 ? (
-                <ul className="mt-2.5 grid gap-2.5 pl-12">
-                  {repliesOf(c.id).map((r) => (
-                    <li key={r.id} className="flex items-start gap-2.5">
-                      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-stone-100 text-xs font-bold text-stone-600 dark:bg-stone-800 dark:text-stone-300">
-                        {(r.authorName || "友").trim().slice(0, 1)}
-                      </span>
-                      {renderBody(r, true)}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-sm text-stone-500 dark:text-stone-400">
-          还没有评价。夸夸TA今天吃得不赖，或者提醒一句少吃点零食。
-        </p>
-      )}
-      {replyTo ? (
-        <div className="flex items-center justify-between gap-2 rounded-xl bg-brand-50 px-3 py-1.5 text-xs text-brand-800 dark:bg-brand-900/40 dark:text-brand-200">
-          <span>正在回复 {replyTo.name}</span>
-          <button type="button" className="underline" onClick={() => setReplyTo(null)}>
-            取消
-          </button>
-        </div>
-      ) : null}
-      {photo ? (
-        <div className="relative w-fit">
-          <img src={photo} alt="待发送配图" className="max-h-24 rounded-lg" />
-          <button
-            type="button"
-            aria-label="移除图片"
-            className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full bg-stone-900/80 text-white"
-            onClick={() => setPhoto(null)}
-          >
-            <Icon name="close" className="size-3.5" />
-          </button>
-        </div>
-      ) : null}
-      <div className="grid gap-2">
-        <textarea
-          className="input min-h-16 resize-none"
-          placeholder={replyTo ? `回复 ${replyTo.name}…` : "写一句评价，会提醒对方来看"}
-          value={text}
-          maxLength={200}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              void send();
-            }
-          }}
-        />
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs text-stone-400">对方会收到提醒</span>
-          <div className="flex items-center gap-1">
+    <>
+      <section className="card mt-4 grid gap-3 p-4">
+        <h2 className="font-semibold">评价（{items?.length ?? 0}）</h2>
+        {items && items.length > 0 ? (
+          <ul className="grid gap-4">
+            {roots.map((c) => (
+              <li
+                key={c.id}
+                id={`comment-${c.id}`}
+                className={`scroll-mt-24 border-b border-stone-100 pb-4 transition-colors last:border-0 last:pb-0 dark:border-stone-800 ${
+                  flash === c.id
+                    ? "rounded-xl bg-brand-50 ring-1 ring-brand-300 dark:bg-brand-900/40 dark:ring-brand-700"
+                    : ""
+                }`}
+              >
+                <div className="flex items-start gap-3 p-1">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-stone-100 text-sm font-bold text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+                    {(c.authorName || "友").trim().slice(0, 1)}
+                  </span>
+                  {renderBody(c, false)}
+                </div>
+                {repliesOf(c.id).length > 0 ? (
+                  <ul className="mt-2.5 grid gap-2.5 pl-12">
+                    {repliesOf(c.id).map((r) => (
+                      <li key={r.id} className="flex items-start gap-2.5">
+                        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-stone-100 text-xs font-bold text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+                          {(r.authorName || "友").trim().slice(0, 1)}
+                        </span>
+                        {renderBody(r, true)}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-stone-500 dark:text-stone-400">
+            还没有评价。夸夸TA今天吃得不赖，或者提醒一句少吃点零食。
+          </p>
+        )}
+      </section>
+
+      {/* 输入框吸底：列表再长，回复框也在手边 */}
+      <div className="sticky bottom-16 z-10 mt-3 sm:bottom-4">
+        <div className="card grid gap-2 p-3 shadow-lg ring-1 ring-stone-200 dark:ring-stone-800">
+          {replyTo ? (
+            <div className="flex items-center justify-between gap-2 rounded-xl bg-brand-50 px-3 py-1.5 text-xs text-brand-800 dark:bg-brand-900/40 dark:text-brand-200">
+              <span>正在回复 {replyTo.name}</span>
+              <button type="button" className="underline" onClick={() => setReplyTo(null)}>
+                取消
+              </button>
+            </div>
+          ) : null}
+          {photo ? (
+            <div className="relative w-fit">
+              <img src={photo} alt="待发送配图" className="max-h-20 rounded-lg" />
+              <button
+                type="button"
+                aria-label="移除图片"
+                className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full bg-stone-900/80 text-white"
+                onClick={() => setPhoto(null)}
+              >
+                <Icon name="close" className="size-3.5" />
+              </button>
+            </div>
+          ) : null}
+          <div className="flex items-end gap-2">
+            <textarea
+              className="input max-h-24 min-h-10 flex-1 resize-none py-2"
+              placeholder={replyTo ? `回复 ${replyTo.name}…` : "写一句评价，会提醒对方来看"}
+              value={text}
+              maxLength={200}
+              rows={1}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  void send();
+                }
+              }}
+            />
             <input
               ref={fileInput}
               type="file"
@@ -586,9 +607,12 @@ function Comments({ targetUid, dateKey }: { targetUid: string; dateKey: string }
               发送
             </Button>
           </div>
+          <div className="flex items-center justify-between gap-2 text-xs text-stone-400">
+            <span>对方会收到提醒</span>
+            {error ? <span className="text-rose-500">{error}</span> : null}
+          </div>
         </div>
       </div>
-      {error ? <Notice tone="error">{error}</Notice> : null}
-    </section>
+    </>
   );
 }
