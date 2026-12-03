@@ -76,3 +76,14 @@
 - 已验证：curl E2E（公开可看 200/评价 201/隐藏后看与评 403/已读后未读 0/作者删评 204）；浏览器 UI 全链路（列表→看记录→中文评价→切号看红点→已读清零→开关显示）
 - 坑：Git Bash curl 发中文 JSON 是 GBK 字节，PostgREST 报 PGRST102「Empty or invalid json」——是测试工具问题，浏览器 fetch UTF-8 正常；测试跨视口元素点击用 evaluate 内 .click()（React 重渲染会让 Playwright 点击竞态超时）
 - 账号变更：**test1 被用户改名 user07**（uid 不变 2128062522656649218，昵称小爱、密码 Test-2026-Ok 不变）；最终账号表=administrator(内置不可登录) + user01~user07，user07=群主本人
+
+## 2026-12-03：多账号共用设备串号 bug（数据 + 头像，已修复上线）
+
+- 现象：一台设备连续登录多个测试账号后，user01 记的早餐出现在 user03/04/05 的云端记录里（同 entry id 指纹实锤）；头像同理全变成同一张图
+- 根因：IndexedDB（记录）、localStorage（头像缓存）都是**按浏览器存**，不按账号——换账号登录时旧数据留在本机，被 `cloudSyncNow` 当成"本地数据"合并上传给新账号
+- 修复（bc6b1a2 头像 / 316909c 数据）：
+  - 登录成功后检查 `localStorage["cloud-data-owner"]`（本机数据归属账号 uid）： prevOwner 存在且 ≠ 新账号 → `db.clearAll()`（连 GitHub 同步配置一起清）→ 再走 pull/push；prevOwner 为空则收编本地数据（保住"本地模式→登录合并上传"特性）；写回 owner 标记
+  - 登录/退出时清头像缓存（setStoredAvatar(null)），头像严格跟账号走
+- 云端污染清理：user03/04/05 行重置为空快照（UPDATE 时按 entry id 指纹限定，防误删真数据）；user01 的早餐是本人真实记录保留；user07 本就干净
+- 教训：**一切按浏览器存的缓存（IndexedDB/localStorage）在换账号时都必须重新归属**；真机一人一号不会触发，但群主测试和"借设备"场景必踩
+- 部署后旧会话仍会推脏数据一次（修复只拦"登录动作"）→ 处理办法=退出重登一次，之后干净
