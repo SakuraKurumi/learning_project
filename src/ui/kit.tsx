@@ -36,6 +36,10 @@ const ICONS = {
   calendar: "M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z",
   medal:
     "m7.6 3 1.6 8M16.4 3l-1.6 8M12 21a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Z",
+  user:
+    "M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0Z",
+  activity: "M22 12h-4l-3 9L9 3l-3 9H2",
+  down: "m6 9 6 6 6-6",
 } as const;
 
 export type IconName = keyof typeof ICONS;
@@ -57,7 +61,14 @@ export function Icon({ name, className = "size-5" }: { name: IconName; className
   );
 }
 
-type Variant = "primary" | "secondary" | "ghost" | "danger" | "accent-outline";
+type Variant =
+  | "primary"
+  | "secondary"
+  | "ghost"
+  | "danger"
+  | "accent-outline"
+  | "success"
+  | "success-outline";
 
 const VARIANTS: Record<Variant, string> = {
   primary:
@@ -69,6 +80,10 @@ const VARIANTS: Record<Variant, string> = {
   danger: "text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950",
   "accent-outline":
     "border border-brand-500/60 bg-transparent text-brand-700 hover:bg-brand-50 dark:border-brand-400/50 dark:text-brand-400 dark:hover:bg-brand-900/20",
+  success:
+    "bg-green-500 text-stone-950 hover:bg-green-400 dark:bg-green-500 dark:text-stone-950 dark:hover:bg-green-400",
+  "success-outline":
+    "border border-green-500/70 bg-transparent text-green-700 hover:bg-green-500/10 dark:border-green-500/70 dark:text-green-400 dark:hover:bg-green-500/10",
 };
 
 export function Button({
