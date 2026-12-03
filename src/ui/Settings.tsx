@@ -480,6 +480,11 @@ function CloudAccount() {
         </>
       ) : (
         <>
+          {cloud.localMode ? (
+            <Notice>
+              当前未登录（本地模式）：记录只保存在本机浏览器。登录后本地记录会自动合并上传云端。
+            </Notice>
+          ) : null}
           <p className="text-sm text-stone-600 dark:text-stone-300">
             登录后数据自动保存到云端，换手机、清缓存都不怕。账号请联系群主创建。
           </p>

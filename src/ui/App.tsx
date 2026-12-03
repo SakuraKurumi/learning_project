@@ -14,9 +14,9 @@ import { Settings } from "./Settings";
 import { useApp } from "./state";
 import { Week } from "./Week";
 
-/** 强制登录：未登录时整站只显示这一页。账号由群主在后台创建。 */
+/** 登录页：可登录（数据上云）或跳过登录（记录只存本机浏览器）。账号由群主在后台创建。 */
 function LoginView() {
-  const { cloud, cloudSignIn } = useApp();
+  const { cloud, cloudSignIn, cloudUseLocal } = useApp();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -72,6 +72,14 @@ function LoginView() {
           </Button>
           {cloud.error ? <Notice tone="error">{cloud.error}</Notice> : null}
         </div>
+        <div className="mt-3 border-t border-stone-200 pt-4 text-center dark:border-stone-800">
+          <Button variant="ghost" onClick={cloudUseLocal}>
+            跳过登录，直接记录
+          </Button>
+          <p className="mt-2 text-xs text-stone-400">
+            不登录也能正常记录和估算热量，但数据只保存在本机浏览器里，换设备或清理浏览器后会丢失。之后可在「设置」里随时登录，本地记录会自动上传云端。
+          </p>
+        </div>
         <p className="mt-4 text-center text-xs text-stone-400">
           你的记录只属于你自己：别人看不到，数据加密隔离存储。
         </p>
@@ -116,8 +124,8 @@ export function App() {
   // 头像变化（本机更换或云端同步拉取）时刷新显示
   useEffect(() => onAvatarChange(() => setAvatar(getStoredAvatar())), []);
 
-  // 强制登录：未登录只显示登录页（登录后数据自动上云）
-  if (!cloud.user) {
+  // 登录门禁：未登录且未选「跳过登录」时只显示登录页（登录后数据自动上云）
+  if (!cloud.user && !cloud.localMode) {
     return <LoginView />;
   }
 
@@ -153,21 +161,34 @@ export function App() {
           >
             <Icon name="gear" />
           </a>
-          <button
-            type="button"
-            onClick={() => setProfileOpen(true)}
-            className="hidden max-w-[40%] items-center gap-1.5 rounded-full border border-stone-300 py-1 pl-1 pr-2.5 text-xs font-medium text-stone-700 transition hover:border-brand-500 sm:flex dark:border-stone-700 dark:text-stone-200"
-            title="个人资料"
-          >
-            {avatar ? (
-              <img src={avatar} alt="" className="size-6 shrink-0 rounded-full object-cover" />
-            ) : (
-              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-brand-600 text-[11px] font-bold text-white">
-                {(cloud.user?.username || "?").trim().slice(0, 1)}
+          {cloud.user ? (
+            <button
+              type="button"
+              onClick={() => setProfileOpen(true)}
+              className="hidden max-w-[40%] items-center gap-1.5 rounded-full border border-stone-300 py-1 pl-1 pr-2.5 text-xs font-medium text-stone-700 transition hover:border-brand-500 sm:flex dark:border-stone-700 dark:text-stone-200"
+              title="个人资料"
+            >
+              {avatar ? (
+                <img src={avatar} alt="" className="size-6 shrink-0 rounded-full object-cover" />
+              ) : (
+                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-brand-600 text-[11px] font-bold text-white">
+                  {(cloud.user?.username || "?").trim().slice(0, 1)}
+                </span>
+              )}
+              <span className="truncate">{cloud.user?.username}</span>
+            </button>
+          ) : (
+            <a
+              href={href({ name: "settings" })}
+              className="hidden max-w-[40%] items-center gap-1.5 rounded-full border border-stone-300 py-1 pl-1 pr-2.5 text-xs font-medium text-stone-700 transition hover:border-brand-500 sm:flex dark:border-stone-700 dark:text-stone-200"
+              title="未登录：数据只保存在本机，点此去登录"
+            >
+              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-stone-300 text-[11px] font-bold text-stone-600 dark:bg-stone-700 dark:text-stone-300">
+                游
               </span>
-            )}
-            <span className="truncate">{cloud.user?.username}</span>
-          </button>
+              <span className="truncate">本地模式</span>
+            </a>
+          )}
           <a
             href={href({ name: "settings" })}
             aria-current={route.name === "settings" ? "page" : undefined}

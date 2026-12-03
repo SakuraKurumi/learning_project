@@ -79,25 +79,31 @@ export function Day({ date }: { date?: string | undefined }) {
 
   return (
     <>
-      {/* 手机端欢迎区：头像 + 问候（点头像编辑个人资料） */}
+      {/* 手机端欢迎区：头像 + 问候（点头像编辑个人资料；未登录仅问候） */}
       <div className="mb-4 flex flex-col items-center gap-2 sm:hidden">
-        <button
-          type="button"
-          onClick={() => setProfileOpen(true)}
-          title="点击编辑个人资料"
-          className="relative rounded-full transition hover:opacity-90"
-        >
-          {welcomeAvatar ? (
-            <img src={welcomeAvatar} alt="" className="size-14 rounded-full object-cover" />
-          ) : (
-            <span className="grid size-14 place-items-center rounded-full bg-brand-600 text-xl font-bold text-white">
-              {displayName.slice(0, 1)}
-            </span>
-          )}
-        </button>
-        <p className="text-sm text-stone-300 dark:text-stone-400">
-          {displayName}，今天也要好好吃饭呀
-        </p>
+        {cloud.user ? (
+          <>
+            <button
+              type="button"
+              onClick={() => setProfileOpen(true)}
+              title="点击编辑个人资料"
+              className="relative rounded-full transition hover:opacity-90"
+            >
+              {welcomeAvatar ? (
+                <img src={welcomeAvatar} alt="" className="size-14 rounded-full object-cover" />
+              ) : (
+                <span className="grid size-14 place-items-center rounded-full bg-brand-600 text-xl font-bold text-white">
+                  {displayName.slice(0, 1)}
+                </span>
+              )}
+            </button>
+            <p className="text-sm text-stone-300 dark:text-stone-400">
+              {displayName}，今天也要好好吃饭呀
+            </p>
+          </>
+        ) : (
+          <p className="text-sm text-stone-300 dark:text-stone-400">今天也要好好吃饭呀</p>
+        )}
       </div>
 
       {/* 紧凑日期切换行 */}

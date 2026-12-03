@@ -11,6 +11,25 @@ const ENV_ID = "mygo-checkin-d2gt2ayisf7cb9c9d";
 const GATEWAY = `https://${ENV_ID}.api.tcloudbasegateway.com`;
 const STORE_KEY = "cloud-session";
 const USERNAME_KEY = "cloud-username";
+const LOCAL_MODE_KEY = "cloud-local-mode";
+
+/** 跳过登录的本地模式：记录只存本机浏览器，不上云。 */
+export function localModeEnabled(): boolean {
+  try {
+    return localStorage.getItem(LOCAL_MODE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function setLocalMode(on: boolean): void {
+  try {
+    if (on) localStorage.setItem(LOCAL_MODE_KEY, "1");
+    else localStorage.removeItem(LOCAL_MODE_KEY);
+  } catch {
+    // 存储不可用时忽略：下次打开回到登录页
+  }
+}
 
 export interface CloudUser {
   uid: string;

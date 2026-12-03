@@ -37,13 +37,21 @@ export interface SyncStatus {
 
 export interface CloudStatus {
   user: { uid: string; username: string } | null;
+  /** 跳过登录的本地模式：记录只存本机，不上云；之后登录会自动合并上传。 */
+  localMode: boolean;
   syncing: boolean;
   error: string | null;
   lastSync: number | null;
 }
 
 const NO_SYNC: SyncStatus = { target: null, syncing: false, error: null, lastSync: null };
-const NO_CLOUD: CloudStatus = { user: null, syncing: false, error: null, lastSync: null };
+const NO_CLOUD: CloudStatus = {
+  user: null,
+  localMode: false,
+  syncing: false,
+  error: null,
+  lastSync: null,
+};
 
 /** How long after a change the sync waits for the next one. */
 const SYNC_DELAY = 2000;
@@ -71,6 +79,8 @@ interface AppState {
   cloudSignIn(username: string, password: string): Promise<boolean>;
   cloudSignOut(): Promise<void>;
   cloudSyncNow(): Promise<boolean>;
+  /** 跳过登录：进入仅本地记录模式（不上云，之后登录会自动合并上传）。 */
+  cloudUseLocal(): void;
 }
 
 const Ctx = createContext<AppState | null>(null);
@@ -81,8 +91,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile>(DEFAULT_PROFILE);
   const [goals, setGoals] = useState<Goals>(DEFAULT_GOALS);
   const [sync, setSync] = useState<SyncStatus>(NO_SYNC);
-  // 同步读取本地登录态，作为初始值：已登录的应用直接进入，未登录的由 App 渲染登录页
-  const [cloud, setCloud] = useState<CloudStatus>(() => ({ ...NO_CLOUD, user: tcb.cloudUser() }));
+  // 同步读取本地登录态，作为初始值：已登录或选择过“跳过登录”的直接进入，否则由 App 渲染登录页
+  const [cloud, setCloud] = useState<CloudStatus>(() => {
+    const user = tcb.cloudUser();
+    return { ...NO_CLOUD, user, localMode: !user && tcb.localModeEnabled() };
+  });
   const [revision, setRevision] = useState(0);
   const syncConfig = useRef<SyncConfig | null>(null);
   const running = useRef<Promise<boolean> | null>(null);
@@ -137,28 +150,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return running.current;
   }, [reload]);
 
-  useEffect(() => {
-    Promise.all([reload(), db.loadSync(), loadLlmSettings()])
-      .then(async ([, saved]) => {
-        if (!saved) return;
-        syncConfig.current = saved.config;
-        setSync({ ...NO_SYNC, target: saved.config, lastSync: saved.lastSync });
-        void syncNow();
-      })
-      .catch((err) => console.error("calorie-ai-tracker: could not load data", err))
-      .finally(async () => {
-        // 云端账号登录时：开机先合并云端数据，再走自动上云
-        try {
-          const user = await tcb.cloudUser();
-          setCloud({ ...NO_CLOUD, user });
-          if (user) await cloudSyncNow();
-        } catch (err) {
-          console.error("calorie-ai-tracker: cloud boot sync failed", err);
-        }
-        setReady(true);
-      });
-  }, [reload, syncNow]);
-
   const cloudSyncNow = useCallback(async (): Promise<boolean> => {
     if (cloudRunning.current) return cloudRunning.current;
     const run = async () => {
@@ -199,6 +190,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setCloud((c) => ({ ...c, syncing: true, error: null }));
       try {
         const user = await tcb.cloudSignIn(username, password);
+        tcb.setLocalMode(false);
         setCloud({ user, syncing: false, error: null, lastSync: null });
         await cloudSyncNow();
         return true;
@@ -213,7 +205,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const cloudSignOut = useCallback(async () => {
     await tcb.cloudSignOut();
+    tcb.setLocalMode(false);
     setCloud(NO_CLOUD);
+  }, []);
+
+  const cloudUseLocal = useCallback(() => {
+    tcb.setLocalMode(true);
+    setCloud({ ...NO_CLOUD, localMode: true });
   }, []);
 
   useEffect(() => {
@@ -229,7 +227,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         // 云端账号登录时：开机先合并云端数据，再走自动上云
         try {
           const user = await tcb.cloudUser();
-          setCloud({ ...NO_CLOUD, user });
+          setCloud({ ...NO_CLOUD, user, localMode: !user && tcb.localModeEnabled() });
           if (user) await cloudSyncNow();
         } catch (err) {
           console.error("calorie-ai-tracker: cloud boot sync failed", err);
@@ -338,6 +336,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       cloudSignIn,
       cloudSignOut,
       cloudSyncNow,
+      cloudUseLocal,
     }),
     [
       ready,
@@ -358,6 +357,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       cloudSignIn,
       cloudSignOut,
       cloudSyncNow,
+      cloudUseLocal,
     ],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
