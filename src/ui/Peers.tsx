@@ -14,6 +14,14 @@ const MEAL_LABELS = { breakfast: "早餐", lunch: "午餐", dinner: "晚餐", sn
 /** 收到的评价被查看后派发，顶栏红点据此熄灭。 */
 const FEEDBACK_SEEN = "diary-feedback-seen";
 
+/** 从「收到的评价」点回复带过去的上下文：跳到对应记录页后自动进入回复状态。 */
+let pendingReply: {
+  rootId: string;
+  name: string;
+  indirect: boolean;
+  dateKey: string;
+} | null = null;
+
 function fmtTime(iso: string): string {
   const d = new Date(iso);
   return `${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -192,9 +200,21 @@ function FeedbackList() {
             <p className="mt-0.5 text-sm text-stone-700 dark:text-stone-200">{c.body}</p>
             <div className="mt-1 flex items-center gap-3 text-xs text-stone-400">
               <span>{fmtTime(c.createdAt)}</span>
-              <a className="underline" href={href({ name: "day", date: c.dateKey })}>
-                去看那天的记录
-              </a>
+              <button
+                type="button"
+                className="underline transition hover:text-brand-600"
+                onClick={() => {
+                  pendingReply = {
+                    rootId: c.parentId ?? c.id,
+                    name: c.authorName || "群友",
+                    indirect: !!c.parentId,
+                    dateKey: c.dateKey,
+                  };
+                  go({ name: "peers", uid, date: c.dateKey });
+                }}
+              >
+                回复
+              </button>
             </div>
           </div>
         </div>
@@ -383,6 +403,18 @@ function Comments({ targetUid, dateKey }: { targetUid: string; dateKey: string }
       alive = false;
     };
   }, [targetUid, dateKey]);
+
+  // 从「收到的评价」点回复跳过来：直接进入对该条评论的回复状态
+  useEffect(() => {
+    if (pendingReply && pendingReply.dateKey === dateKey) {
+      setReplyTo({
+        rootId: pendingReply.rootId,
+        name: pendingReply.name,
+        indirect: pendingReply.indirect,
+      });
+      pendingReply = null;
+    }
+  }, [dateKey]);
 
   async function send() {
     const body = text.trim();
