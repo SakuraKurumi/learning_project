@@ -2,12 +2,14 @@
 import { useEffect, useState } from "react";
 import { modelLabel } from "../ai/settings";
 import { getStoredAvatar, onAvatarChange } from "../cloud/avatar";
+import * as tcb from "../cloud/tcb";
 import { Coach } from "./Coach";
 import { Day } from "./Day";
 import { Edit } from "./Edit";
 import { Goals } from "./Goals";
 import { Button, Icon, type IconName, Notice, Spinner } from "./kit";
 import { Log } from "./Log";
+import { Peers } from "./Peers";
 import { ProfileModal } from "./ProfileModal";
 import { href, type Route, useRoute } from "./router";
 import { Settings } from "./Settings";
@@ -94,6 +96,7 @@ const NAV: { route: Route; label: string; icon: IconName; match: Route["name"][]
   { route: { name: "log" }, label: "记一餐", icon: "plus", match: ["log"] },
   { route: { name: "goals" }, label: "目标", icon: "target", match: ["goals"] },
   { route: { name: "coach" }, label: "AI 教练", icon: "chat", match: ["coach"] },
+  { route: { name: "peers" }, label: "群友", icon: "users", match: ["peers"] },
 ];
 
 function View({ route }: { route: Route }) {
@@ -108,6 +111,8 @@ function View({ route }: { route: Route }) {
       return <Goals />;
     case "coach":
       return <Coach ask={route.ask} />;
+    case "peers":
+      return <Peers uid={route.uid} date={route.date} />;
     case "settings":
       return <Settings />;
     default:
@@ -120,9 +125,37 @@ export function App() {
   const { ready, settings, cloud } = useApp();
   const [profileOpen, setProfileOpen] = useState(false);
   const [avatar, setAvatar] = useState<string | null>(() => getStoredAvatar());
+  const [unread, setUnread] = useState(0);
+  const cloudUid = cloud.user?.uid;
 
   // 头像变化（本机更换或云端同步拉取）时刷新显示
   useEffect(() => onAvatarChange(() => setAvatar(getStoredAvatar())), []);
+
+  // 收到的评价未读数：登录后每分钟查一次，看完即清零
+  useEffect(() => {
+    if (!cloudUid) {
+      setUnread(0);
+      return;
+    }
+    let alive = true;
+    const load = () =>
+      tcb
+        .unreadFeedbackCount(cloudUid)
+        .then((n) => alive && setUnread(n))
+        .catch(() => {});
+    load();
+    const timer = setInterval(load, 60_000);
+    const onSeen = () => setUnread(0);
+    window.addEventListener("diary-feedback-seen", onSeen);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+      window.removeEventListener("diary-feedback-seen", onSeen);
+    };
+  }, [cloudUid]);
+
+  // 未登录（本地模式）没有群友页
+  const nav = cloud.user ? NAV : NAV.filter((n) => n.route.name !== "peers");
 
   // 登录门禁：未登录且未选「跳过登录」时只显示登录页（登录后数据自动上云）
   if (!cloud.user && !cloud.localMode) {
@@ -141,7 +174,7 @@ export function App() {
             <span>爱之歌·食记</span>
           </a>
           <nav className="hidden flex-1 items-center gap-1 sm:flex" aria-label="Main">
-            {NAV.map((n) => (
+            {nav.map((n) => (
               <a
                 key={n.label}
                 href={href(n.route)}
@@ -218,8 +251,8 @@ export function App() {
         className="fixed inset-x-0 bottom-0 z-20 border-t border-stone-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden dark:border-stone-800 dark:bg-stone-950/95"
         aria-label="Main"
       >
-        <div className="grid grid-cols-5">
-          {NAV.map((n) => {
+        <div className="grid grid-cols-6">
+          {nav.map((n) => {
             const active = n.match.includes(route.name);
             const log = n.route.name === "log";
             return (
@@ -227,8 +260,11 @@ export function App() {
                 key={n.label}
                 href={href(n.route)}
                 aria-current={active ? "page" : undefined}
-                className={`flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${active ? "text-brand-700 dark:text-brand-400" : "text-stone-500"}`}
+                className={`relative flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${active ? "text-brand-700 dark:text-brand-400" : "text-stone-500"}`}
               >
+                {n.route.name === "peers" && unread > 0 ? (
+                  <span className="absolute right-[30%] top-1 size-2 rounded-full bg-rose-500" />
+                ) : null}
                 {log ? (
                   <span className="-mt-5 grid size-12 place-items-center rounded-full bg-brand-700 text-white shadow-lg ring-4 ring-white dark:bg-brand-500 dark:text-stone-950 dark:ring-stone-950">
                     <Icon name="plus" className="size-6" />

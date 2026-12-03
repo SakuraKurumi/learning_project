@@ -186,14 +186,32 @@ export async function cloudSignOut(): Promise<void> {
 /** 拉取云端快照与头像；云端还没有数据时快照为 null。 */
 export async function pullSnapshot(
   uid: string,
-): Promise<{ snapshot: Snapshot | null; avatar: string | null }> {
+): Promise<{
+  snapshot: Snapshot | null;
+  avatar: string | null;
+  isPublic: boolean;
+  nickname: string;
+  readAt: string | null;
+}> {
   const res = await authedFetch(
-    `/v1/rdb/rest/diary_snapshots?uid=eq.${encodeURIComponent(uid)}&select=uid,data,avatar,updated_at`,
+    `/v1/rdb/rest/diary_snapshots?uid=eq.${encodeURIComponent(uid)}&select=uid,data,avatar,updated_at,is_public,nickname,comments_read_at`,
   );
   if (!res.ok) throw new Error(`云端读取失败（HTTP ${res.status}）`);
-  const rows = (await res.json()) as Array<{ data: Snapshot; avatar?: string }>;
+  const rows = (await res.json()) as Array<{
+    data: Snapshot;
+    avatar?: string;
+    is_public?: boolean;
+    nickname?: string | null;
+    comments_read_at?: string | null;
+  }>;
   const row = rows?.[0];
-  return { snapshot: row?.data ?? null, avatar: row?.avatar ?? null };
+  return {
+    snapshot: row?.data ?? null,
+    avatar: row?.avatar ?? null,
+    isPublic: row?.is_public !== false,
+    nickname: row?.nickname ?? "",
+    readAt: row?.comments_read_at ?? null,
+  };
 }
 
 /** 保存头像到自己的数据行。 */
@@ -252,4 +270,223 @@ export async function updateNickname(nickname: string): Promise<void> {
     body: JSON.stringify({ nickname }),
   });
   if (!res.ok) throw new Error(`昵称修改失败（HTTP ${res.status}）`);
+}
+
+/* ------------------------------------------------------------------ */
+/* 群友公开记录与评价                                                   */
+/* ------------------------------------------------------------------ */
+
+export interface PublicPeer {
+  uid: string;
+  nickname: string;
+  avatar: string | null;
+  updatedAt: string;
+}
+
+export interface PublicComment {
+  id: string;
+  targetUid: string;
+  authorUid: string;
+  authorName: string;
+  dateKey: string;
+  body: string;
+  createdAt: string;
+}
+
+interface CommentRow {
+  id: string;
+  target_uid: string;
+  author_uid: string;
+  author_name: string | null;
+  date_key: string;
+  body: string;
+  created_at: string;
+}
+
+function toComments(rows: CommentRow[]): PublicComment[] {
+  return (rows ?? []).map((r) => ({
+    id: r.id,
+    targetUid: r.target_uid,
+    authorUid: r.author_uid,
+    authorName: r.author_name ?? "",
+    dateKey: r.date_key,
+    body: r.body,
+    createdAt: r.created_at,
+  }));
+}
+
+const COMMENT_SELECT = "id,target_uid,author_uid,author_name,date_key,body,created_at";
+
+/** 修改自己的公开状态（可顺带把昵称写进公开名单）。 */
+export async function setVisibility(
+  uid: string,
+  isPublic: boolean,
+  nickname?: string,
+): Promise<void> {
+  const res = await authedFetch(
+    `/v1/rdb/rest/diary_snapshots?uid=eq.${encodeURIComponent(uid)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({
+        is_public: isPublic,
+        ...(nickname !== undefined ? { nickname } : {}),
+      }),
+    },
+  );
+  if (!res.ok && res.status !== 204) throw new Error(`保存失败（HTTP ${res.status}）`);
+}
+
+/** 读自己的公开状态与公开名单里的昵称。 */
+export async function fetchMyVisibility(
+  uid: string,
+): Promise<{ isPublic: boolean; nickname: string }> {
+  const res = await authedFetch(
+    `/v1/rdb/rest/diary_snapshots?uid=eq.${encodeURIComponent(uid)}&select=is_public,nickname`,
+  );
+  if (!res.ok) throw new Error(`读取公开状态失败（HTTP ${res.status}）`);
+  const rows = (await res.json().catch(() => [])) as Array<{
+    is_public?: boolean;
+    nickname?: string | null;
+  }>;
+  const row = rows?.[0];
+  return { isPublic: row?.is_public !== false, nickname: row?.nickname ?? "" };
+}
+
+/** 把昵称写进自己的行（群友名单显示用）。 */
+export async function saveNicknameColumn(uid: string, nickname: string): Promise<void> {
+  if (!nickname) return;
+  const res = await authedFetch(
+    `/v1/rdb/rest/diary_snapshots?uid=eq.${encodeURIComponent(uid)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ nickname }),
+    },
+  );
+  if (!res.ok && res.status !== 204) throw new Error(`昵称同步失败（HTTP ${res.status}）`);
+}
+
+/** 当前公开了饮食记录的群友名单。 */
+export async function listPublicUsers(): Promise<PublicPeer[]> {
+  const res = await authedFetch(`/v1/rdb/rest/rpc/list_public_users`, {
+    method: "POST",
+    body: "{}",
+  });
+  if (!res.ok) throw new Error(`读取群友名单失败（HTTP ${res.status}）`);
+  const rows = (await res.json()) as Array<{
+    uid: string;
+    nickname: string | null;
+    avatar: string | null;
+    updated_at: string;
+  }>;
+  return (rows ?? []).map((r) => ({
+    uid: r.uid,
+    nickname: r.nickname ?? "",
+    avatar: r.avatar ?? null,
+    updatedAt: r.updated_at,
+  }));
+}
+
+export interface PublicDay {
+  uid: string;
+  nickname: string;
+  avatar: string | null;
+  entries: Snapshot["entries"];
+}
+
+/** 看某人某天的饮食记录（数据库只吐条目，教练聊天等隐私不会出库；TA 隐藏时返回 null）。 */
+export async function fetchPublicDay(uid: string, date: string): Promise<PublicDay | null> {
+  const res = await authedFetch(`/v1/rdb/rest/rpc/get_public_day`, {
+    method: "POST",
+    body: JSON.stringify({ p_uid: uid, p_date: date }),
+  });
+  if (!res.ok) {
+    if (res.status === 403) return null;
+    throw new Error(`读取记录失败（HTTP ${res.status}）`);
+  }
+  const body = (await res.json()) as {
+    uid: string;
+    nickname: string | null;
+    avatar: string | null;
+    entries: Snapshot["entries"];
+  } | null;
+  if (!body?.uid) return null;
+  return {
+    uid: body.uid,
+    nickname: body.nickname ?? "",
+    avatar: body.avatar ?? null,
+    entries: Array.isArray(body.entries) ? body.entries : [],
+  };
+}
+
+/** 某人某天记录下的评价（按时间正序）。 */
+export async function fetchComments(targetUid: string, dateKey?: string): Promise<PublicComment[]> {
+  const byDate = dateKey ? `&date_key=eq.${encodeURIComponent(dateKey)}` : "";
+  const res = await authedFetch(
+    `/v1/rdb/rest/diary_comments?target_uid=eq.${encodeURIComponent(targetUid)}${byDate}&select=${COMMENT_SELECT}&order=created_at.asc`,
+  );
+  if (!res.ok) throw new Error(`读取评价失败（HTTP ${res.status}）`);
+  return toComments(await res.json());
+}
+
+/** 给某人某天的记录写一条评价。 */
+export async function addComment(
+  targetUid: string,
+  dateKey: string,
+  body: string,
+  authorName: string,
+): Promise<void> {
+  const me = cloudUser();
+  if (!me) throw new Error("登录后才能评价");
+  const res = await authedFetch(`/v1/rdb/rest/diary_comments`, {
+    method: "POST",
+    headers: { Prefer: "return=minimal" },
+    body: JSON.stringify({
+      target_uid: targetUid,
+      author_uid: me.uid,
+      author_name: authorName,
+      date_key: dateKey,
+      body,
+    }),
+  });
+  if (!res.ok) {
+    if (res.status === 403) throw new Error("对方已隐藏记录，不能评价。");
+    throw new Error(`评价失败（HTTP ${res.status}）`);
+  }
+}
+
+/** 收到的评价（别人评我的，最新在前）。 */
+export async function fetchMyFeedback(uid: string): Promise<PublicComment[]> {
+  const res = await authedFetch(
+    `/v1/rdb/rest/diary_comments?target_uid=eq.${encodeURIComponent(uid)}&author_uid=neq.${encodeURIComponent(uid)}&select=${COMMENT_SELECT}&order=created_at.desc&limit=30`,
+  );
+  if (!res.ok) throw new Error(`读取评价失败（HTTP ${res.status}）`);
+  return toComments(await res.json());
+}
+
+/** 收到的评价里还没看过的条数。 */
+export async function unreadFeedbackCount(uid: string): Promise<number> {
+  const mine = await authedFetch(
+    `/v1/rdb/rest/diary_snapshots?uid=eq.${encodeURIComponent(uid)}&select=comments_read_at`,
+  );
+  const rows = (await mine.json().catch(() => [])) as Array<{ comments_read_at: string | null }>;
+  const readAt = rows?.[0]?.comments_read_at;
+  const gt = readAt ? `&created_at=gt.${encodeURIComponent(readAt)}` : "";
+  const res = await authedFetch(
+    `/v1/rdb/rest/diary_comments?target_uid=eq.${encodeURIComponent(uid)}&author_uid=neq.${encodeURIComponent(uid)}${gt}&select=id`,
+  );
+  if (!res.ok) return 0;
+  const ids = (await res.json().catch(() => [])) as string[];
+  return ids.length;
+}
+
+/** 打开收到的评价后标记已读。 */
+export async function markFeedbackSeen(uid: string): Promise<void> {
+  const res = await authedFetch(
+    `/v1/rdb/rest/diary_snapshots?uid=eq.${encodeURIComponent(uid)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ comments_read_at: new Date().toISOString() }),
+    },
+  );
+  if (!res.ok && res.status !== 204) throw new Error(`标记已读失败（HTTP ${res.status}）`);
 }

@@ -193,6 +193,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         tcb.setLocalMode(false);
         setCloud({ user, syncing: false, error: null, lastSync: null });
         await cloudSyncNow();
+        // 登录后把昵称同步进自己的行，群友名单里显示的是昵称
+        try {
+          const me = await tcb.fetchMe();
+          if (me?.nickname) await tcb.saveNicknameColumn(user.uid, me.nickname);
+        } catch {
+          // 同步昵称失败不影响登录
+        }
         return true;
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);

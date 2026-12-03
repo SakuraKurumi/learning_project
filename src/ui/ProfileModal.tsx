@@ -15,11 +15,12 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
   const uid = cloud.user?.uid;
   const [nickname, setNickname] = useState("");
   const [avatar, setAvatar] = useState<string | null>(() => getStoredAvatar());
+  const [isPublic, setIsPublic] = useState(true);
   const [nickSaved, setNickSaved] = useState(false);
   const [nickError, setNickError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // 打开时：拉取服务端昵称 + 本机头像
+  // 打开时：拉取服务端昵称 + 本机头像 + 公开状态
   useEffect(() => {
     if (!open || !uid) return;
     setAvatar(getStoredAvatar());
@@ -28,6 +29,10 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
       .fetchMe()
       .then((me) => setNickname(me?.nickname || cloud.user?.username || ""))
       .catch(() => setNickname(cloud.user?.username ?? ""));
+    tcb
+      .fetchMyVisibility(uid)
+      .then((v) => setIsPublic(v.isPublic))
+      .catch(() => {});
     return off;
     // biome-ignore 忽略：仅在弹窗打开/账号变化时拉取
   }, [open, uid]);
@@ -38,12 +43,26 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
     setNickError(null);
     try {
       await tcb.updateNickname(nickname.trim());
+      // 昵称同步进公开名单，让群友看到的是昵称而不是一串 ID
+      await tcb.setVisibility(uid, isPublic, nickname.trim());
       setNickSaved(true);
       setTimeout(() => setNickSaved(false), 2000);
     } catch (err) {
       setNickError(err instanceof Error ? err.message : "昵称修改失败，请稍后重试。");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function togglePublic() {
+    if (!uid) return;
+    const next = !isPublic;
+    setIsPublic(next);
+    try {
+      await tcb.setVisibility(uid, next, nickname || undefined);
+    } catch (err) {
+      setIsPublic(!next);
+      setNickError(err instanceof Error ? err.message : "保存失败，请稍后重试。");
     }
   }
 
@@ -109,6 +128,26 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
             onChange={(e) => setNickname(e.target.value)}
           />
         </label>
+        <div className="flex items-center justify-between gap-3 rounded-xl bg-stone-100 px-3 py-2 dark:bg-stone-800">
+          <div className="min-w-0">
+            <div className="text-sm font-medium">公开我的饮食记录</div>
+            <div className="text-xs text-stone-500 dark:text-stone-400">
+              公开后群友可在「群友」页看你的每餐和热量（不含 AI 教练聊天）
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isPublic}
+            aria-label="公开我的饮食记录"
+            onClick={() => void togglePublic()}
+            className={`relative h-6 w-11 shrink-0 rounded-full transition ${isPublic ? "bg-brand-600" : "bg-stone-300 dark:bg-stone-600"}`}
+          >
+            <span
+              className={`absolute top-0.5 size-5 rounded-full bg-white shadow transition-all ${isPublic ? "left-[22px]" : "left-0.5"}`}
+            />
+          </button>
+        </div>
         <div className="flex items-center justify-between gap-2">
           <Button
             variant="secondary"

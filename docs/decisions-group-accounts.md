@@ -63,3 +63,16 @@
 - 动机：体验版身份认证用户数实测 8 个封顶（建 user07+ 报「授权用户数超过套餐配额上限」，个人版 ¥39.9/月=200 个），不想升级就放开免登录入口，群的边界靠私发账号维持
 - 实现：tcb.ts localModeEnabled/setLocalMode；state.tsx CloudStatus.localMode + cloudUseLocal（登录/退出时清标记）；App.tsx 门禁 `!cloud.user && !cloud.localMode` 才显示登录页，桌面顶栏未登录时显示「本地模式」胶囊（点击去设置）；Day.tsx 未登录欢迎区只显示问候语；Settings.tsx 未登录卡片带本地模式提示
 - 风险提示（登录页已写明）：微信内置浏览器会清理网页存储，本地模式数据可能丢——重要数据仍建议登录账号
+
+## 2026-12-03：公开记录 + 评价 + 通知（方案 A 上线）
+
+- 用户拍板：别人只看「每餐+热量+营养」不含教练聊天/目标；入口=底部导航新增「群友」页；**新账号默认公开**（想隐私自己关）；必须登录才能看
+- 实现（方案 A：同表开关 + 受控读取）：迁移 `20261203095000_peer_visibility_and_comments`
+  - `diary_snapshots` 加列：`is_public`(默认 true)、`nickname`、`comments_read_at`
+  - 新表 `diary_comments(id, target_uid, author_uid, author_name, date_key, body, created_at)`，RLS：SELECT=作者本人或 target 可见；INSERT=作者必须是自己且 target 可见；DELETE=仅作者
+  - 安全函数（security definer）：`diary_can_view(uid)`（自己或对方 is_public）、`list_public_users()`、`get_public_day(uid, date)`（只吐当日条目，隐私字段不出库；隐藏时 42501→HTTP 403）
+- 前端：ProfileModal 公开开关（顺带同步昵称列）；Peers.tsx（群友列表/看某人某天/评价框/收到的评价）；登录时自动把平台昵称写进 nickname 列（名单显示真昵称）；未登录（本地模式）隐藏群友导航
+- 通知=站内：App 每 60s 轮询未读评价数，群友导航红点提示；打开「收到的评价」自动 markFeedbackSeen 清零
+- 已验证：curl E2E（公开可看 200/评价 201/隐藏后看与评 403/已读后未读 0/作者删评 204）；浏览器 UI 全链路（列表→看记录→中文评价→切号看红点→已读清零→开关显示）
+- 坑：Git Bash curl 发中文 JSON 是 GBK 字节，PostgREST 报 PGRST102「Empty or invalid json」——是测试工具问题，浏览器 fetch UTF-8 正常；测试跨视口元素点击用 evaluate 内 .click()（React 重渲染会让 Playwright 点击竞态超时）
+- 账号变更：**test1 被用户改名 user07**（uid 不变 2128062522656649218，昵称小爱、密码 Test-2026-Ok 不变）；最终账号表=administrator(内置不可登录) + user01~user07，user07=群主本人
