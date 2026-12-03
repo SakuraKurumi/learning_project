@@ -170,15 +170,19 @@ export function Goals() {
               onChange={(n) => set("weightKg", n)}
             />
           </div>
-          <div className="flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3 text-xs dark:border-stone-800">
-            <span className="text-stone-400">BMI</span>
-            <span className="num font-semibold text-stone-900 dark:text-stone-100">
-              {bmi.toFixed(1)}
-            </span>
-            <span className={`rounded-full px-2 py-0.5 font-medium ${bmiCat.cls}`}>
-              {bmiCat.label}
-            </span>
-            <span className="text-stone-400">中国成人标准：18.5~23.9 为正常</span>
+          <div className="border-t border-stone-100 pt-3.5 dark:border-stone-800">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+              <span className="text-xs text-stone-400">BMI</span>
+              <span className="num text-2xl leading-none font-bold tracking-tight text-rose-500">
+                {bmi.toFixed(1)}
+              </span>
+              <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${bmiCat.cls}`}>
+                {bmiCat.label}
+              </span>
+            </div>
+            <p className="mt-2 text-[11px] text-stone-400">
+              中国成人标准：18.5~23.9 为正常
+            </p>
           </div>
         <div>
           <span className="label">日常活动量</span>
