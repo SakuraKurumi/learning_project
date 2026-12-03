@@ -167,12 +167,12 @@ export function Week({ date }: { date?: string | undefined }) {
             <div className="pointer-events-none absolute inset-x-0 top-0 border-t border-stone-100 dark:border-stone-800" />
             <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-stone-100 dark:border-stone-800" />
             <div className="pointer-events-none absolute inset-x-0 bottom-0 border-t border-stone-200 dark:border-stone-700" />
-            {/* 目标线：大号数字药丸重点突出，与日均摄入同级视觉 */}
+            {/* 目标线：无背景，数字红色重点 */}
             <div className="absolute inset-x-0 z-10" style={{ bottom: `${pct(goals.kcal)}%` }}>
-              <div className="absolute right-0 bottom-1.5 flex items-end gap-1 rounded-lg bg-brand-700/90 px-2 py-1 dark:bg-brand-900/90">
-                <span className="text-[10px] leading-tight text-brand-200">目标</span>
-                <span className="num text-lg leading-none font-bold text-white">{goals.kcal}</span>
-                <span className="text-[10px] leading-tight text-brand-200">千卡</span>
+              <div className="absolute right-0 bottom-1.5 flex items-end gap-1">
+                <span className="text-[10px] leading-tight text-stone-500 dark:text-stone-400">目标</span>
+                <span className="num text-lg leading-none font-bold text-rose-500">{goals.kcal}</span>
+                <span className="text-[10px] leading-tight text-stone-500 dark:text-stone-400">千卡</span>
               </div>
               <div className="border-t-2 border-dashed border-brand-500 dark:border-brand-400" />
             </div>
@@ -238,14 +238,20 @@ export function Week({ date }: { date?: string | undefined }) {
                   <div className="font-medium">{formatDay(d.date)}</div>
                   {d.meals > 0 ? (
                     <MacroLine n={d} />
+                  ) : d.date > today ? (
+                    <span className="text-xs text-stone-400">未到这天</span>
                   ) : (
                     <span className="text-xs text-stone-400">暂无记录</span>
                   )}
                 </div>
-                <div className="num text-right">
-                  <span className="font-semibold">{Math.round(d.kcal)}</span>
-                  <span className="text-xs text-stone-500"> / {goals.kcal}</span>
-                </div>
+                {d.date > today ? (
+                  <span className="text-xs text-stone-400">—</span>
+                ) : (
+                  <div className="num text-right">
+                    <span className="font-semibold">{Math.round(d.kcal)}</span>
+                    <span className="text-xs text-stone-500"> / {goals.kcal}</span>
+                  </div>
+                )}
               </a>
             </li>
           ))}
