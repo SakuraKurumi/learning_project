@@ -53,6 +53,9 @@ const NO_CLOUD: CloudStatus = {
   lastSync: null,
 };
 
+/** 本机 IndexedDB 现在属于哪个账号：换账号登录时据此清空本地数据，防止串号。 */
+const DATA_OWNER_KEY = "cloud-data-owner";
+
 /** How long after a change the sync waits for the next one. */
 const SYNC_DELAY = 2000;
 
@@ -193,6 +196,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
         tcb.setLocalMode(false);
         // 头像缓存是按浏览器存的，换账号先清掉，让头像严格跟账号走
         setStoredAvatar(null);
+        // 本机记录同样按浏览器存：换账号登录先清空本地库，
+        // 否则上一个账号的记录会被当成"本地数据"合并进新账号（串号）
+        const prevOwner = localStorage.getItem(DATA_OWNER_KEY);
+        if (prevOwner && prevOwner !== user.uid) {
+          await db.clearAll();
+          syncConfig.current = null;
+          setSync(NO_SYNC);
+        }
+        localStorage.setItem(DATA_OWNER_KEY, user.uid);
         setCloud({ user, syncing: false, error: null, lastSync: null });
         await cloudSyncNow();
         // 登录后把昵称同步进自己的行，群友名单里显示的是昵称
