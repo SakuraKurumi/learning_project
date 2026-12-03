@@ -154,8 +154,8 @@ export function App() {
     };
   }, [cloudUid]);
 
-  // 未登录（本地模式）没有群友页
-  const nav = cloud.user ? NAV : NAV.filter((n) => n.route.name !== "peers");
+  // 未登录（本地模式）也保留群友入口，点进去提示登录
+  const nav = NAV;
 
   // 登录门禁：未登录且未选「跳过登录」时只显示登录页（登录后数据自动上云）
   if (!cloud.user && !cloud.localMode) {

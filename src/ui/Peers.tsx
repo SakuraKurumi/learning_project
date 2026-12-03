@@ -6,7 +6,7 @@ import { addDays, dayKey, relativeDay } from "../data/dates";
 import { MEAL_TYPES } from "../data/model";
 import { entryTotals } from "../data/stats";
 import { Button, Icon, MacroLine, Notice, Spinner } from "./kit";
-import { href } from "./router";
+import { href, go } from "./router";
 import { useApp } from "./state";
 
 const MEAL_LABELS = { breakfast: "早餐", lunch: "午餐", dinner: "晚餐", snack: "加餐/零食" };
@@ -32,11 +32,17 @@ export function Peers({ uid, date }: { uid?: string | undefined; date?: string |
   const { cloud } = useApp();
   if (!cloud.user) {
     return (
-      <div className="card mt-2 grid gap-2 text-center">
-        <p className="font-medium">登录后才能看群友的记录</p>
+      <div className="card mt-2 grid gap-3 text-center">
+        <p className="font-medium">登录后才可以查看群友的记录</p>
         <p className="text-sm text-stone-500 dark:text-stone-400">
-          互相监督才有意思。去「设置」登录账号后再来看看大家吃了什么。
+          群友的记录只在小圈子内互相可见。登录账号即可互相监督、互相加油；不登录也可以继续记录，数据只存在本机。
         </p>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <Button onClick={() => go({ name: "settings" })}>去登录</Button>
+          <Button variant="ghost" onClick={() => go({ name: "day" })}>
+            先不登录，继续记录
+          </Button>
+        </div>
       </div>
     );
   }
