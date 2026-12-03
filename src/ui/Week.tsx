@@ -84,6 +84,7 @@ export function Week({ date }: { date?: string | undefined }) {
   const range = `${parseDay(start).toLocaleDateString("zh-CN", { day: "numeric", month: "short" })} – ${parseDay(end).toLocaleDateString("zh-CN", { day: "numeric", month: "short" })}`;
 
   const max = Math.max(goals.kcal * 1.3, ...week.days.map((d) => d.kcal));
+  const tickTop = Math.max(100, Math.round(max / 100) * 100);
   const pct = (kcal: number) => (kcal / max) * 100;
   const diff = Math.round(week.average.kcal - goals.kcal);
   const streakDays = streak(entries, today);
@@ -155,49 +156,61 @@ export function Week({ date }: { date?: string | undefined }) {
       </div>
 
       <section className="card mt-4" aria-label="每日热量">
-        <div className="relative mt-5 h-48">
-          <div
-            className="absolute inset-x-0 border-t-2 border-dashed border-stone-300 dark:border-stone-600"
-            style={{ bottom: `${pct(goals.kcal)}%` }}
-          >
-            <span className="absolute right-0 bottom-1 text-xs text-stone-500">
-              目标 {goals.kcal}
-            </span>
+        <div className="relative mt-5 flex h-48 gap-2">
+          {/* 纵轴刻度：顶/中/底三档 */}
+          <div className="flex w-10 shrink-0 flex-col items-end justify-between text-[10px] text-stone-400">
+            <span className="num">{tickTop}</span>
+            <span className="num">{Math.round(tickTop / 2)}</span>
+            <span className="num">0</span>
           </div>
-          <div className="grid h-full grid-cols-7 gap-2 sm:gap-4">
-            {week.days.map((d) => {
-              const over = d.kcal > goals.kcal * 1.1;
-              const color = over
-                ? "bg-rose-400 dark:bg-rose-500"
-                : d.onTarget
-                  ? "bg-brand-600 dark:bg-brand-400"
-                  : "bg-brand-200 dark:bg-brand-800";
-              return (
-                <a
-                  key={d.date}
-                  href={href({ name: "day", date: d.date })}
-                  title={`${formatDay(d.date)}: ${Math.round(d.kcal)} kcal`}
-                  className="flex h-full flex-col items-center justify-end"
-                >
-                  {d.meals > 0 ? (
-                    <>
-                      <span className="num mb-1 text-[11px] text-stone-500 dark:text-stone-400">
-                        {Math.round(d.kcal)}
-                      </span>
-                      <span
-                        className={`w-full max-w-12 rounded-t-lg rounded-b-sm transition-[height] duration-700 ${color}`}
-                        style={{ height: `${pct(d.kcal)}%` }}
-                      />
-                    </>
-                  ) : (
-                    <span className="h-1 w-full max-w-12 rounded-full bg-stone-200 dark:bg-stone-800" />
-                  )}
-                </a>
-              );
-            })}
+          <div className="relative flex-1">
+            <div className="pointer-events-none absolute inset-x-0 top-0 border-t border-stone-100 dark:border-stone-800" />
+            <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-stone-100 dark:border-stone-800" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 border-t border-stone-200 dark:border-stone-700" />
+            {/* 目标线：大号数字药丸重点突出，与日均摄入同级视觉 */}
+            <div className="absolute inset-x-0 z-10" style={{ bottom: `${pct(goals.kcal)}%` }}>
+              <div className="absolute right-0 bottom-1.5 flex items-end gap-1 rounded-lg bg-brand-700/90 px-2 py-1 dark:bg-brand-900/90">
+                <span className="text-[10px] leading-tight text-brand-200">目标</span>
+                <span className="num text-lg leading-none font-bold text-white">{goals.kcal}</span>
+                <span className="text-[10px] leading-tight text-brand-200">千卡</span>
+              </div>
+              <div className="border-t-2 border-dashed border-brand-500 dark:border-brand-400" />
+            </div>
+            <div className="grid h-full grid-cols-7 gap-2 sm:gap-4">
+              {week.days.map((d) => {
+                const over = d.kcal > goals.kcal * 1.1;
+                const color = over
+                  ? "bg-rose-400 dark:bg-rose-500"
+                  : d.onTarget
+                    ? "bg-brand-600 dark:bg-brand-400"
+                    : "bg-brand-200 dark:bg-brand-800";
+                return (
+                  <a
+                    key={d.date}
+                    href={href({ name: "day", date: d.date })}
+                    title={`${formatDay(d.date)}: ${Math.round(d.kcal)} kcal`}
+                    className="flex h-full flex-col items-center justify-end"
+                  >
+                    {d.meals > 0 ? (
+                      <>
+                        <span className="num mb-1 text-[11px] text-stone-500 dark:text-stone-400">
+                          {Math.round(d.kcal)}
+                        </span>
+                        <span
+                          className={`w-full max-w-12 rounded-t-lg rounded-b-sm transition-[height] duration-700 ${color}`}
+                          style={{ height: `${pct(d.kcal)}%` }}
+                        />
+                      </>
+                    ) : (
+                      <span className="h-1 w-full max-w-12 rounded-full bg-stone-200 dark:bg-stone-800" />
+                    )}
+                  </a>
+                );
+              })}
+            </div>
           </div>
         </div>
-        <div className="mt-2 grid grid-cols-7 gap-2 text-center text-xs sm:gap-4">
+        <div className="mt-2 grid grid-cols-7 gap-2 pl-12 text-center text-xs sm:gap-4">
           {week.days.map((d) => (
             <span
               key={d.date}
