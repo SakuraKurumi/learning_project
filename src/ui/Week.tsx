@@ -6,12 +6,70 @@ import { Button, Icon, MacroLine, PageTitle } from "./kit";
 import { go, href } from "./router";
 import { useApp } from "./state";
 
-function Tile({ label, value, hint }: { label: string; value: string; hint?: string }) {
+/** 统计卡主题色：text 用于图标/数字，bar 用于进度条已完成段。 */
+const ACCENTS = {
+  orange: { text: "text-orange-500", bar: "bg-orange-500" },
+  green: { text: "text-green-500", bar: "bg-green-500" },
+  blue: { text: "text-blue-500", bar: "bg-blue-500" },
+  purple: { text: "text-purple-500", bar: "bg-purple-500" },
+} as const;
+
+type AccentKey = keyof typeof ACCENTS;
+
+function StatCard({
+  icon,
+  label,
+  accent,
+  value,
+  unit,
+  note,
+  tag,
+  progress,
+}: {
+  icon: IconName;
+  label: string;
+  accent: AccentKey;
+  value: string;
+  unit?: string;
+  note?: string;
+  tag?: string;
+  /** 0~1，有值则画 4px 进度条。 */
+  progress?: number;
+}) {
+  const a = ACCENTS[accent];
   return (
-    <div className="card p-3">
-      <div className="label">{label}</div>
-      <div className="num text-2xl font-bold tracking-tight">{value}</div>
-      {hint ? <div className="text-xs text-stone-500 dark:text-stone-400">{hint}</div> : null}
+    <div className="rounded-[14px] border border-stone-200/80 bg-white p-4 transition-colors duration-150 hover:border-stone-300 dark:border-white/10 dark:bg-[#1e1e22] dark:hover:border-white/20">
+      <div className={`flex items-center gap-1.5 text-xs font-medium ${a.text}`}>
+        <Icon name={icon} className="size-4" />
+        {label}
+      </div>
+      <div className="mt-2.5 flex items-baseline gap-1">
+        <span className={`num text-[28px] leading-none font-bold tracking-tight ${a.text}`}>
+          {value}
+        </span>
+        {unit ? <span className="text-xs text-stone-500 dark:text-stone-400">{unit}</span> : null}
+      </div>
+      {tag ? (
+        <span className="mt-2.5 inline-block rounded-full bg-stone-100 px-2 py-0.5 text-[11px] text-stone-500 dark:bg-white/10 dark:text-stone-400">
+          {tag}
+        </span>
+      ) : note ? (
+        <div className="mt-2.5 text-xs text-stone-500 dark:text-stone-400">{note}</div>
+      ) : null}
+      {progress !== undefined ? (
+        <div
+          className="mt-3 h-1 overflow-hidden rounded-full bg-stone-200/70 dark:bg-white/10"
+          role="progressbar"
+          aria-valuenow={Math.round(progress * 100)}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
+          <div
+            className={`h-full rounded-full transition-[width] duration-700 ${a.bar}`}
+            style={{ width: `${Math.round(Math.min(1, Math.max(0, progress)) * 100)}%` }}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -28,6 +86,7 @@ export function Week({ date }: { date?: string | undefined }) {
   const max = Math.max(goals.kcal * 1.3, ...week.days.map((d) => d.kcal));
   const pct = (kcal: number) => (kcal / max) * 100;
   const diff = Math.round(week.average.kcal - goals.kcal);
+  const streakDays = streak(entries, today);
 
   return (
     <>
@@ -56,15 +115,43 @@ export function Week({ date }: { date?: string | undefined }) {
         </div>
       </PageTitle>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Tile
+      <div className="grid grid-cols-2 gap-3 sm:gap-4">
+        <StatCard
+          icon="flame"
           label="日均摄入"
+          accent="orange"
           value={week.logged ? `${Math.round(week.average.kcal)}` : "–"}
-          hint={week.logged ? `较目标 ${diff > 0 ? "+" : ""}${diff} 千卡` : "千卡"}
+          unit="千卡"
+          note={
+            week.logged
+              ? `较目标 ${diff > 0 ? "+" : ""}${diff} 千卡`
+              : "本周还没有记录"
+          }
         />
-        <Tile label="达标天数" value={`${week.onTarget}/${week.logged}`} hint="误差 ±10% 以内" />
-        <Tile label="已记录" value={`${week.logged}/7`} hint="天" />
-        <Tile label="连续打卡" value={`${streak(entries, today)}`} hint="天" />
+        <StatCard
+          icon="target"
+          label="达标天数"
+          accent="green"
+          value={`${week.onTarget}/${week.logged}`}
+          tag="误差 ±10% 以内"
+          progress={week.logged ? week.onTarget / week.logged : 0}
+        />
+        <StatCard
+          icon="calendar"
+          label="已记录"
+          accent="blue"
+          value={`${week.logged}/7`}
+          unit="天"
+          progress={week.logged / 7}
+        />
+        <StatCard
+          icon="medal"
+          label="连续打卡"
+          accent="purple"
+          value={`${streakDays}`}
+          unit="天"
+          note={streakDays > 0 ? "保持住，别断更" : "今天记一餐就开始"}
+        />
       </div>
 
       <section className="card mt-4" aria-label="每日热量">
