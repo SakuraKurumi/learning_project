@@ -1,5 +1,6 @@
 /** 群友页：互相查看公开的饮食记录、互相评价、接收评价提醒。 */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { fileToPhotoDataUrl } from "../cloud/avatar";
 import * as tcb from "../cloud/tcb";
 import { addDays, dayKey, relativeDay } from "../data/dates";
 import { MEAL_TYPES } from "../data/model";
@@ -349,13 +350,18 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
   );
 }
 
-/** 某人某天记录的评价列表 + 输入框。 */
+/** 某人某天记录的评价列表（根评论+缩进回复）+ 输入框（可带图片）。 */
 function Comments({ targetUid, dateKey }: { targetUid: string; dateKey: string }) {
   const { cloud } = useApp();
   const [items, setItems] = useState<tcb.PublicComment[] | null>(null);
   const [text, setText] = useState("");
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [replyTo, setReplyTo] = useState<{ rootId: string; name: string; indirect: boolean } | null>(
+    null,
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     let alive = true;
@@ -381,8 +387,14 @@ function Comments({ targetUid, dateKey }: { targetUid: string; dateKey: string }
       } catch {
         // 拉不到昵称就用用户名
       }
-      await tcb.addComment(targetUid, dateKey, body, authorName);
-      setText("");
+      // 回复别人的回复时带上前缀，标明在回复谁（回复都平铺在根评论下）
+      const body2 = replyTo?.indirect ? `回复 @${replyTo.name}：${body}` : body;
+      await tcb.addComment(targetUid, dateKey, body2, authorName, {
+        parentId: replyTo?.rootId ?? null,
+        photo,
+      });      setText("");
+      setPhoto(null);
+      setReplyTo(null);
       setItems(await tcb.fetchComments(targetUid, dateKey));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -391,16 +403,73 @@ function Comments({ targetUid, dateKey }: { targetUid: string; dateKey: string }
     }
   }
 
+  async function pickPhoto(file: File | undefined) {
+    if (!file) return;
+    try {
+      setPhoto(await fileToPhotoDataUrl(file));
+    } catch {
+      setError("图片读取失败，请换一张试试。");
+    }
+  }
+
+  const roots = (items ?? []).filter((c) => !c.parentId);
+  const repliesOf = (id: string) => (items ?? []).filter((c) => c.parentId === id);
+
+  const renderBody = (c: tcb.PublicComment, isReply: boolean) => (
+    <div className={isReply ? "min-w-0 flex-1" : "min-w-0 flex-1"}>
+      <div className="text-sm">
+        <span className="font-semibold">{c.authorName || "群友"}</span>
+        {isReply && c.body.startsWith("回复 @") ? (
+          <span className="text-stone-500 dark:text-stone-400">{c.body.slice(0, c.body.indexOf("：") + 1)}</span>
+        ) : null}
+        <span className="ml-2 text-xs text-stone-400">{fmtTime(c.createdAt)}</span>
+      </div>
+      <p className="mt-0.5 text-sm break-words text-stone-700 dark:text-stone-200">
+        {isReply && c.body.startsWith("回复 @") ? c.body.slice(c.body.indexOf("：") + 1) : c.body}
+      </p>
+      {c.photo ? (
+        <img
+          src={c.photo}
+          alt="评论配图"
+          className="mt-1.5 max-h-44 rounded-lg object-cover"
+        />
+      ) : null}
+      <button
+        type="button"
+        className="mt-1 text-xs text-stone-400 transition hover:text-brand-600"
+        onClick={() => {
+          const rootId = c.parentId ?? c.id;
+          setReplyTo({ rootId, name: c.authorName || "群友", indirect: !!c.parentId });
+        }}
+      >
+        回复
+      </button>
+    </div>
+  );
+
   return (
     <section className="card mt-4 grid gap-3 p-4">
       <h2 className="font-semibold">评价（{items?.length ?? 0}）</h2>
       {items && items.length > 0 ? (
-        <ul className="grid gap-2.5">
-          {items.map((c) => (
-            <li key={c.id} className="text-sm">
-              <span className="font-semibold">{c.authorName || "群友"}</span>
-              <span className="ml-2 text-xs text-stone-400">{fmtTime(c.createdAt)}</span>
-              <p className="mt-0.5 text-stone-700 dark:text-stone-200">{c.body}</p>
+        <ul className="grid gap-4">
+          {roots.map((c) => (
+            <li key={c.id} className="flex items-start gap-3 border-b border-stone-100 pb-4 last:border-0 last:pb-0 dark:border-stone-800">
+              <span className="grid size-9 shrink-0 place-items-center rounded-full bg-stone-100 text-sm font-bold text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+                {(c.authorName || "友").trim().slice(0, 1)}
+              </span>
+              {renderBody(c, false)}
+              {repliesOf(c.id).length > 0 ? (
+                <ul className="mt-2 grid w-full gap-2.5 pl-12">
+                  {repliesOf(c.id).map((r) => (
+                    <li key={r.id} className="flex items-start gap-2.5">
+                      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-stone-100 text-xs font-bold text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+                        {(r.authorName || "友").trim().slice(0, 1)}
+                      </span>
+                      {renderBody(r, true)}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -409,10 +478,31 @@ function Comments({ targetUid, dateKey }: { targetUid: string; dateKey: string }
           还没有评价。夸夸TA今天吃得不赖，或者提醒一句少吃点零食。
         </p>
       )}
+      {replyTo ? (
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-brand-50 px-3 py-1.5 text-xs text-brand-800 dark:bg-brand-900/40 dark:text-brand-200">
+          <span>正在回复 {replyTo.name}</span>
+          <button type="button" className="underline" onClick={() => setReplyTo(null)}>
+            取消
+          </button>
+        </div>
+      ) : null}
+      {photo ? (
+        <div className="relative w-fit">
+          <img src={photo} alt="待发送配图" className="max-h-24 rounded-lg" />
+          <button
+            type="button"
+            aria-label="移除图片"
+            className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full bg-stone-900/80 text-white"
+            onClick={() => setPhoto(null)}
+          >
+            <Icon name="close" className="size-3.5" />
+          </button>
+        </div>
+      ) : null}
       <div className="grid gap-2">
         <textarea
           className="input min-h-16 resize-none"
-          placeholder="写一句评价，会提醒对方来看"
+          placeholder={replyTo ? `回复 ${replyTo.name}…` : "写一句评价，会提醒对方来看"}
           value={text}
           maxLength={200}
           onChange={(e) => setText(e.target.value)}
@@ -425,9 +515,30 @@ function Comments({ targetUid, dateKey }: { targetUid: string; dateKey: string }
         />
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs text-stone-400">对方会收到提醒</span>
-          <Button busy={busy} disabled={!text.trim()} icon="send" onClick={() => void send()}>
-            发送
-          </Button>
+          <div className="flex items-center gap-1">
+            <input
+              ref={fileInput}
+              type="file"
+              accept="image/*"
+              className="hidden"
+              onChange={(e) => {
+                void pickPhoto(e.target.files?.[0]);
+                e.target.value = "";
+              }}
+            />
+            <Button
+              variant="ghost"
+              aria-label="添加图片"
+              title="添加图片"
+              className="px-2"
+              onClick={() => fileInput.current?.click()}
+            >
+              <Icon name="image" />
+            </Button>
+            <Button busy={busy} disabled={!text.trim()} icon="send" onClick={() => void send()}>
+              发送
+            </Button>
+          </div>
         </div>
       </div>
       {error ? <Notice tone="error">{error}</Notice> : null}

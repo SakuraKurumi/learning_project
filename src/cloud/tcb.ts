@@ -291,6 +291,10 @@ export interface PublicComment {
   dateKey: string;
   body: string;
   createdAt: string;
+  /** 回复的目标评论 id；null = 根评论。 */
+  parentId: string | null;
+  /** 评论配图（data URL）。 */
+  photo: string | null;
 }
 
 interface CommentRow {
@@ -301,6 +305,8 @@ interface CommentRow {
   date_key: string;
   body: string;
   created_at: string;
+  parent_id?: string | null;
+  photo?: string | null;
 }
 
 function toComments(rows: CommentRow[]): PublicComment[] {
@@ -312,10 +318,13 @@ function toComments(rows: CommentRow[]): PublicComment[] {
     dateKey: r.date_key,
     body: r.body,
     createdAt: r.created_at,
+    parentId: r.parent_id ?? null,
+    photo: r.photo ?? null,
   }));
 }
 
-const COMMENT_SELECT = "id,target_uid,author_uid,author_name,date_key,body,created_at";
+const COMMENT_SELECT =
+  "id,target_uid,author_uid,author_name,date_key,body,created_at,parent_id,photo";
 
 /** 修改自己的公开状态（可顺带把昵称写进公开名单）。 */
 export async function setVisibility(
@@ -428,12 +437,13 @@ export async function fetchComments(targetUid: string, dateKey?: string): Promis
   return toComments(await res.json());
 }
 
-/** 给某人某天的记录写一条评价。 */
+/** 给某人某天的记录写一条评价（可回复某条评论、可带配图）。 */
 export async function addComment(
   targetUid: string,
   dateKey: string,
   body: string,
   authorName: string,
+  opts: { parentId?: string | null; photo?: string | null } = {},
 ): Promise<void> {
   const me = cloudUser();
   if (!me) throw new Error("登录后才能评价");
@@ -446,6 +456,8 @@ export async function addComment(
       author_name: authorName,
       date_key: dateKey,
       body,
+      ...(opts.parentId ? { parent_id: opts.parentId } : {}),
+      ...(opts.photo ? { photo: opts.photo } : {}),
     }),
   });
   if (!res.ok) {

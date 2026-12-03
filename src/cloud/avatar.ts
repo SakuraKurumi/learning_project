@@ -52,3 +52,33 @@ export async function fileToAvatarDataUrl(file: File): Promise<string> {
   ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
   return canvas.toDataURL("image/jpeg", 0.82);
 }
+
+/** 图片文件 → 保持比例压缩成最长边 maxSide 的 JPEG data URL（评论配图等场景）。 */
+export async function fileToPhotoDataUrl(
+  file: File,
+  maxSide = 640,
+  quality = 0.75,
+): Promise<string> {
+  const dataUrl = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error("读取图片失败"));
+    reader.readAsDataURL(file);
+  });
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image();
+    el.onload = () => resolve(el);
+    el.onerror = () => reject(new Error("图片解析失败"));
+    el.src = dataUrl;
+  });
+  const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+  const w = Math.max(1, Math.round(img.width * scale));
+  const h = Math.max(1, Math.round(img.height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return dataUrl;
+  ctx.drawImage(img, 0, 0, w, h);
+  return canvas.toDataURL("image/jpeg", quality);
+}
