@@ -38,7 +38,11 @@ export function Peers({ uid, date }: { uid?: string | undefined; date?: string |
           群友的记录只在小圈子内互相可见。登录账号即可互相监督、互相加油；不登录也可以继续记录，数据只存在本机。
         </p>
         <div className="flex flex-wrap items-center justify-center gap-2">
-          <Button onClick={() => go({ name: "settings" })}>去登录</Button>
+          <Button
+            onClick={() => window.dispatchEvent(new Event("open-login"))}
+          >
+            去登录
+          </Button>
           <Button variant="ghost" onClick={() => go({ name: "day" })}>
             先不登录，继续记录
           </Button>

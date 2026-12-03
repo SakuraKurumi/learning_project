@@ -126,7 +126,15 @@ export function App() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [avatar, setAvatar] = useState<string | null>(() => getStoredAvatar());
   const [unread, setUnread] = useState(0);
+  const [loginOpen, setLoginOpen] = useState(false);
   const cloudUid = cloud.user?.uid;
+
+  // 群友页等处点「去登录」：直接弹全屏登录页
+  useEffect(() => {
+    const on = () => setLoginOpen(true);
+    window.addEventListener("open-login", on);
+    return () => window.removeEventListener("open-login", on);
+  }, []);
 
   // 头像变化（本机更换或云端同步拉取）时刷新显示
   useEffect(() => onAvatarChange(() => setAvatar(getStoredAvatar())), []);
@@ -281,6 +289,11 @@ export function App() {
 
       {profileOpen ? (
         <ProfileModal open onClose={() => setProfileOpen(false)} />
+      ) : null}
+      {loginOpen && !cloud.user && !cloud.localMode ? (
+        <div className="fixed inset-0 z-50 overflow-auto bg-stone-50 dark:bg-stone-950">
+          <LoginView />
+        </div>
       ) : null}
     </div>
   );
