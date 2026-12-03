@@ -69,6 +69,16 @@ export function Goals() {
   useEffect(() => setGoals(savedGoals), [savedGoals]);
 
   const baseline = useMemo(() => baselineGoals(profile), [profile]);
+  // BMI = 体重 kg ÷ 身高 m²，按中国成人标准 WS/T 428 分级
+  const bmi = profile.heightCm > 0 ? profile.weightKg / (profile.heightCm / 100) ** 2 : 0;
+  const bmiCat =
+    bmi < 18.5
+      ? { label: "偏瘦", cls: "bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-400" }
+      : bmi < 24
+        ? { label: "正常", cls: "bg-green-50 text-green-700 dark:bg-green-950/60 dark:text-green-400" }
+        : bmi < 28
+          ? { label: "超重", cls: "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400" }
+          : { label: "肥胖", cls: "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400" };
   const macroKcal = Math.round(kcalFromMacros(goals));
   const dirty =
     JSON.stringify(profile) !== JSON.stringify(saved) ||
@@ -151,15 +161,25 @@ export function Goals() {
             max={250}
             onChange={(n) => set("heightCm", n)}
           />
-          <NumberField
-            label="体重"
-            unit="kg"
-            value={profile.weightKg}
-            min={30}
-            max={350}
-            onChange={(n) => set("weightKg", n)}
-          />
-        </div>
+            <NumberField
+              label="体重"
+              unit="kg"
+              value={profile.weightKg}
+              min={30}
+              max={350}
+              onChange={(n) => set("weightKg", n)}
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2 border-t border-stone-100 pt-3 text-xs dark:border-stone-800">
+            <span className="text-stone-400">BMI</span>
+            <span className="num font-semibold text-stone-900 dark:text-stone-100">
+              {bmi.toFixed(1)}
+            </span>
+            <span className={`rounded-full px-2 py-0.5 font-medium ${bmiCat.cls}`}>
+              {bmiCat.label}
+            </span>
+            <span className="text-stone-400">中国成人标准：18.5~23.9 为正常</span>
+          </div>
         <div>
           <span className="label">日常活动量</span>
           <div className="flex flex-wrap gap-2">

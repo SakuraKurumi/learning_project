@@ -65,6 +65,7 @@ export function Edit({ id }: { id: string }) {
           variant="danger"
           icon="trash"
           onClick={() => {
+            if (!window.confirm("确定删除这条饮食记录？删除后无法恢复。")) return;
             void removeEntry(entry.id).then(() =>
               go({ name: "day", date: entry.date }, { replace: true }),
             );

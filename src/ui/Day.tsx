@@ -44,7 +44,10 @@ function MealRow({ entry, onDelete }: { entry: Entry; onDelete: () => void }) {
       </div>
       <button
         type="button"
-        onClick={onDelete}
+        onClick={() => {
+          if (!window.confirm(`确定删除「${entry.title}」这条记录？删除后无法恢复。`)) return;
+          onDelete();
+        }}
         className="rounded-lg p-2 text-stone-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950"
         aria-label={`删除 ${entry.title}`}
       >
