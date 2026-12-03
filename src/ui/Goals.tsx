@@ -62,6 +62,8 @@ export function Goals() {
   const [error, setError] = useState<string | null>(null);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  /** 「使用基础公式值」点下后的反馈，避免数值没变化时看起来像没反应。 */
+  const [applied, setApplied] = useState<string | null>(null);
 
   useEffect(() => setProfile(saved), [saved]);
   useEffect(() => setGoals(savedGoals), [savedGoals]);
@@ -98,6 +100,15 @@ export function Goals() {
     } finally {
       setBusy(null);
     }
+  }
+
+  /** 基础公式值：不经过 AI，按 Mifflin–St Jeor + 活动系数直接算出推荐，填进「每日目标」。 */
+  function useBaseline() {
+    setGoals(baseline);
+    setApplied(
+      `已按基础公式填入 ${baseline.kcal} 千卡、蛋白 ${baseline.protein}g、碳水 ${baseline.carbs}g、脂肪 ${baseline.fat}g，确认后点「保存」生效。`,
+    );
+    document.getElementById("goal-numbers")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   return (
@@ -207,7 +218,7 @@ export function Goals() {
           >
             让 AI 推荐目标
           </Button>
-          <Button variant="secondary" onClick={() => setGoals(baseline)}>
+          <Button variant="secondary" onClick={useBaseline}>
             使用基础公式值
           </Button>
         </div>
@@ -217,8 +228,9 @@ export function Goals() {
         {error ? <Notice tone="error">{error}</Notice> : null}
       </section>
 
-      <section className="card mt-4 grid gap-4">
+      <section id="goal-numbers" className="card mt-4 grid gap-4">
         <h2 className="font-semibold">每日目标</h2>
+        {applied ? <Notice>{applied}</Notice> : null}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <NumberField
             label="热量"
