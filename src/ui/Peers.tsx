@@ -395,7 +395,8 @@ function Comments({ targetUid, dateKey }: { targetUid: string; dateKey: string }
     name: string;
     indirect: boolean;
   } | null>(null);
-  const [flash, setFlash] = useState<string | null>(null);
+  // 回复目标持续高亮（直到取消或发送），输入框就地出现在目标评论下方
+  const highlightId = replyTo?.scrollId ?? null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -424,15 +425,12 @@ function Comments({ targetUid, dateKey }: { targetUid: string; dateKey: string }
     }
   }, [dateKey]);
 
-  // 选定回复目标后：自动滚到那一条评论并短暂高亮，输入框吸底就近可写
+  // 选定回复目标后：自动滚到那一条评论（持续高亮），回复框就出现在它下面
   useEffect(() => {
     if (!replyTo) return;
     document
       .getElementById(`comment-${replyTo.scrollId}`)
       ?.scrollIntoView({ behavior: "smooth", block: "center" });
-    setFlash(replyTo.scrollId);
-    const t = setTimeout(() => setFlash(null), 1600);
-    return () => clearTimeout(t);
   }, [replyTo]);
 
   async function send() {
@@ -475,6 +473,72 @@ function Comments({ targetUid, dateKey }: { targetUid: string; dateKey: string }
 
   const roots = (items ?? []).filter((c) => !c.parentId);
   const repliesOf = (id: string) => (items ?? []).filter((c) => c.parentId === id);
+
+  // 评论输入框：非回复时吸底在页面底部；回复时就地出现在目标评论下方
+  const composerBody = (
+    <div className="grid gap-2">
+      {replyTo ? (
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-brand-50 px-3 py-1.5 text-xs text-brand-800 dark:bg-brand-900/40 dark:text-brand-200">
+          <span>正在回复 {replyTo.name}</span>
+          <button type="button" className="underline" onClick={() => setReplyTo(null)}>
+            取消
+          </button>
+        </div>
+      ) : null}
+      {photo ? (
+        <div className="relative w-fit">
+          <img src={photo} alt="待发送配图" className="max-h-20 rounded-lg" />
+          <button
+            type="button"
+            aria-label="移除图片"
+            className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full bg-stone-900/80 text-white"
+            onClick={() => setPhoto(null)}
+          >
+            <Icon name="close" className="size-3.5" />
+          </button>
+        </div>
+      ) : null}
+      <textarea
+        className="input min-h-16 w-full resize-none py-2"
+        placeholder={replyTo ? `回复 ${replyTo.name}…` : "写一句评价，会提醒对方来看"}
+        value={text}
+        maxLength={200}
+        rows={2}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            void send();
+          }
+        }}
+      />
+      <div className="flex items-center justify-between gap-2">
+        <input
+          ref={fileInput}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            void pickPhoto(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+        <Button
+          variant="ghost"
+          aria-label="添加图片"
+          title="添加图片"
+          className="px-2"
+          onClick={() => fileInput.current?.click()}
+        >
+          <Icon name="image" />
+        </Button>
+        <span className="flex-1 text-xs text-stone-400">{error ?? "对方会收到提醒"}</span>
+        <Button busy={busy} disabled={!text.trim()} icon="send" onClick={() => void send()}>
+          发送
+        </Button>
+      </div>
+    </div>
+  );
 
   const renderBody = (c: tcb.PublicComment, isReply: boolean) => (
     <div className={isReply ? "min-w-0 flex-1" : "min-w-0 flex-1"}>
@@ -519,8 +583,8 @@ function Comments({ targetUid, dateKey }: { targetUid: string; dateKey: string }
                 key={c.id}
                 id={`comment-${c.id}`}
                 className={`scroll-mt-24 border-b border-stone-100 pb-4 transition-colors last:border-0 last:pb-0 dark:border-stone-800 ${
-                  flash === c.id
-                    ? "rounded-xl bg-brand-50 ring-1 ring-brand-300 dark:bg-brand-900/40 dark:ring-brand-700"
+                  highlightId === c.id
+                    ? "rounded-xl bg-brand-50 ring-1 ring-brand-400 dark:bg-brand-900/40 dark:ring-brand-600"
                     : ""
                 }`}
               >
@@ -531,24 +595,29 @@ function Comments({ targetUid, dateKey }: { targetUid: string; dateKey: string }
                   {renderBody(c, false)}
                 </div>
                 {repliesOf(c.id).length > 0 ? (
-                <ul className="mt-2.5 grid gap-2.5 pl-12">
-                  {repliesOf(c.id).map((r) => (
-                    <li
-                      key={r.id}
-                      id={`comment-${r.id}`}
-                      className={`flex scroll-mt-28 items-start gap-2.5 rounded-xl p-1 transition-colors ${
-                        flash === r.id
-                          ? "bg-brand-50 ring-1 ring-brand-300 dark:bg-brand-900/40 dark:ring-brand-700"
-                          : ""
-                      }`}
-                    >
-                      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-stone-100 text-xs font-bold text-stone-600 dark:bg-stone-800 dark:text-stone-300">
-                        {(r.authorName || "友").trim().slice(0, 1)}
-                      </span>
-                      {renderBody(r, true)}
-                    </li>
-                  ))}
-                </ul>
+                  <ul className="mt-2.5 grid gap-2.5 pl-12">
+                    {repliesOf(c.id).map((r) => (
+                      <li
+                        key={r.id}
+                        id={`comment-${r.id}`}
+                        className={`flex scroll-mt-28 items-start gap-2.5 rounded-xl p-1 transition-colors ${
+                          highlightId === r.id
+                            ? "bg-brand-50 ring-1 ring-brand-400 dark:bg-brand-900/40 dark:ring-brand-600"
+                            : ""
+                        }`}
+                      >
+                        <span className="grid size-7 shrink-0 place-items-center rounded-full bg-stone-100 text-xs font-bold text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+                          {(r.authorName || "友").trim().slice(0, 1)}
+                        </span>
+                        {renderBody(r, true)}
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {replyTo?.rootId === c.id ? (
+                  <div className="mt-2.5 rounded-xl bg-brand-50/70 p-2.5 ring-1 ring-brand-200 dark:bg-brand-900/30 dark:ring-brand-800">
+                    {composerBody}
+                  </div>
                 ) : null}
               </li>
             ))}
@@ -560,73 +629,14 @@ function Comments({ targetUid, dateKey }: { targetUid: string; dateKey: string }
         )}
       </section>
 
-      {/* 输入框吸底：列表再长，回复框也在手边 */}
-      <div className="sticky bottom-16 z-10 mt-3 sm:bottom-4">
-        <div className="card grid gap-2 p-3 shadow-lg ring-1 ring-stone-200 dark:ring-stone-800">
-          {replyTo ? (
-            <div className="flex items-center justify-between gap-2 rounded-xl bg-brand-50 px-3 py-1.5 text-xs text-brand-800 dark:bg-brand-900/40 dark:text-brand-200">
-              <span>正在回复 {replyTo.name}</span>
-              <button type="button" className="underline" onClick={() => setReplyTo(null)}>
-                取消
-              </button>
-            </div>
-          ) : null}
-          {photo ? (
-            <div className="relative w-fit">
-              <img src={photo} alt="待发送配图" className="max-h-20 rounded-lg" />
-              <button
-                type="button"
-                aria-label="移除图片"
-                className="absolute -right-2 -top-2 grid size-6 place-items-center rounded-full bg-stone-900/80 text-white"
-                onClick={() => setPhoto(null)}
-              >
-                <Icon name="close" className="size-3.5" />
-              </button>
-            </div>
-          ) : null}
-          <textarea
-            className="input min-h-16 w-full resize-none py-2"
-            placeholder={replyTo ? `回复 ${replyTo.name}…` : "写一句评价，会提醒对方来看"}
-            value={text}
-            maxLength={200}
-            rows={2}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                void send();
-              }
-            }}
-          />
-          <div className="flex items-center justify-between gap-2">
-            <input
-              ref={fileInput}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => {
-                void pickPhoto(e.target.files?.[0]);
-                e.target.value = "";
-              }}
-            />
-            <Button
-              variant="ghost"
-              aria-label="添加图片"
-              title="添加图片"
-              className="px-2"
-              onClick={() => fileInput.current?.click()}
-            >
-              <Icon name="image" />
-            </Button>
-            <span className="flex-1 text-xs text-stone-400">
-              {error ?? "对方会收到提醒"}
-            </span>
-            <Button busy={busy} disabled={!text.trim()} icon="send" onClick={() => void send()}>
-              发送
-            </Button>
+      {/* 非回复状态：输入框吸底在页面底部；回复时就地出现在目标评论下方 */}
+      {!replyTo ? (
+        <div className="sticky bottom-16 z-10 mt-3 sm:bottom-4">
+          <div className="card p-3 shadow-lg ring-1 ring-stone-200 dark:ring-stone-800">
+            {composerBody}
           </div>
         </div>
-      </div>
+      ) : null}
     </>
   );
 }
