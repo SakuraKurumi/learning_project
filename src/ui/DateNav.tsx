@@ -68,11 +68,12 @@ export function DateNav({
         <button
           type="button"
           onClick={openCalendar}
-          className="rounded-lg p-1.5 text-stone-500 transition hover:bg-stone-200 hover:text-stone-700 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-200"
+          className="flex items-center gap-1.5 rounded-lg bg-brand-700 px-2.5 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-brand-600 dark:bg-brand-500 dark:text-stone-950 dark:hover:bg-brand-400"
           aria-label="打开日历选择日期"
           title="选择日期"
         >
           <Icon name="calendar" className="size-4" />
+          日历
         </button>
       </div>
     </div>
