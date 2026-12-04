@@ -15,7 +15,7 @@ import {
   type Sex,
 } from "../data/model";
 import { kcalFromMacros, weekSummary } from "../data/stats";
-import { Button, Notice, PageTitle } from "./kit";
+import { Button, Icon, Notice, PageTitle } from "./kit";
 import { useApp } from "./state";
 
 /** 数字输入框：默认空白（灰色示例占位），聚焦自动全选，失焦校验钳制范围——杜绝前导 0。 */
@@ -158,19 +158,25 @@ export function Goals() {
       <section className="card grid gap-4">
         <h2 className="font-semibold">个人资料</h2>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <label>
-            <span className="label">性别</span>
-            <select
-              className="input"
-              value={profile.sex}
-              onChange={(e) => set("sex", e.target.value as Sex)}
-            >
-              {SEXES.map((s) => (
-                <option key={s} value={s}>
-                  {s === "female" ? "女" : "男"}
-                </option>
-              ))}
-            </select>
+          <label className="grid gap-1.5">
+            <span className={LABEL_CLS}>性别</span>
+            <div className="relative">
+              <select
+                className="h-11 w-full appearance-none rounded-xl border border-stone-200 bg-white px-3 pr-9 text-sm text-stone-900 outline-none transition-colors duration-150 hover:border-stone-300 focus:border-green-500 dark:border-white/10 dark:bg-[#17171a] dark:text-stone-100 dark:hover:border-white/20 dark:focus:border-green-500"
+                value={profile.sex}
+                onChange={(e) => set("sex", e.target.value as Sex)}
+              >
+                {SEXES.map((s) => (
+                  <option key={s} value={s}>
+                    {s === "female" ? "女" : "男"}
+                  </option>
+                ))}
+              </select>
+              <Icon
+                name="down"
+                className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-stone-400"
+              />
+            </div>
           </label>
           <NumberField
             label="年龄" placeholder="30"
