@@ -1,0 +1,6 @@
+{
+  "name": "ai-proxy",
+  "version": "1.0.0",
+  "description": "Forward OpenAI-compatible chat requests to Ark with the server-side key. No dependencies.",
+  "main": "index.js"
+}

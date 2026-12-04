@@ -27,16 +27,28 @@ export function loadLlmSettings(): Promise<unknown> {
   loaded ??= llm
     .load()
     .then(async () => {
-      if (savedSettings()) return;
       const endpoint = import.meta.env.VITE_DEFAULT_ENDPOINT as string | undefined;
       const model = import.meta.env.VITE_DEFAULT_MODEL as string | undefined;
-      const apiKey = import.meta.env.VITE_DEFAULT_API_KEY as string | undefined;
-      if (!endpoint || !model || !apiKey) return;
+      const proxyUrl = import.meta.env.VITE_AI_PROXY_URL as string | undefined;
+      if (!endpoint || !model || !proxyUrl) return;
+
+      // 迁移：老版本把真实 Key 存在本地设置里，现在 Key 已搬到云端代理——清掉它
+      if (savedSettings()) {
+        const s = llm.getState().saved;
+        if (s && s.customEndpoint === endpoint && s.apiKey && s.apiKey.startsWith("ark-")) {
+          llm.open();
+          llm.setApiKey("proxy");
+          await llm.save();
+        }
+        return;
+      }
+
+      // 新用户默认配置：Key 不进前端，占位值由云端代理接管
       llm.open();
       llm.toggleCustom(true);
       llm.setEndpoint(endpoint);
       llm.setCustomModel(model);
-      llm.setApiKey(apiKey);
+      llm.setApiKey("proxy");
       llm.setRememberKey(true);
       llm.setLanguage("zh");
       await llm.save();

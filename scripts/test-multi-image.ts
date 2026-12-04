@@ -5,6 +5,7 @@
  */
 import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
+import { createOpenAI } from "@ai-sdk/openai";
 import { analyzeMeal } from "../src/ai/meal";
 
 const env = Object.fromEntries(
@@ -65,6 +66,10 @@ const settings = {
 const ctx = {
   settings,
   capabilities: { vision: true, pdf: false, audio: false, video: false, tools: false, webSearch: null },
+  // 走云端 ai-proxy 代理（与线上一致）：Key 在函数环境变量里
+  model: createOpenAI({ apiKey: "proxy", baseURL: env.VITE_AI_PROXY_URL }).chat(
+    env.VITE_DEFAULT_MODEL,
+  ),
 };
 
 const answer = await analyzeMeal(

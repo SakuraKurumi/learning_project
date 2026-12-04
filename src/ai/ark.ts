@@ -29,9 +29,24 @@ function arkFetch() {
   };
 }
 
-/** The Ark model with thinking off, or null when the settings are elsewhere. */
+/** 云端代理地址（.env VITE_AI_PROXY_URL）：Key 在云函数环境变量里，前端不再内置。 */
+export const AI_PROXY_URL = (
+  import.meta as unknown as { env?: Record<string, string> } | undefined
+)?.env?.VITE_AI_PROXY_URL;
+
+/** The Ark model. Default 豆包（无自带 Key）走云端 ai-proxy 代理；自带 Key 直连 Ark。 */
 export function arkModel(settings: LlmSettings): LanguageModel | null {
   if (!isArk(settings) || !settings.customModel || !settings.customEndpoint) return null;
+
+  // 代理模式：apiKey 为空或占位值时，走云端 ai-proxy 函数——真实 Key 只在函数环境变量里
+  if (AI_PROXY_URL && (!settings.apiKey || settings.apiKey === "proxy")) {
+    const openai = createOpenAI({
+      apiKey: "proxy",
+      baseURL: AI_PROXY_URL,
+    });
+    return openai.chat(settings.customModel);
+  }
+
   const openai = createOpenAI({
     apiKey: settings.apiKey || "",
     baseURL: settings.customEndpoint,
