@@ -59,6 +59,14 @@ export const OBJECTIVES = {
 } as const;
 export type Objective = keyof typeof OBJECTIVES;
 
+/** 每周节奏档位，减脂与增肌对应不同的每周变化量（见 energy.ts 的 PACE_KG_WEEK）。 */
+export const PACES = {
+  slow: "温和",
+  standard: "标准",
+  fast: "较快",
+} as const;
+export type Pace = keyof typeof PACES;
+
 export interface Profile {
   sex: Sex;
   age: number;
@@ -66,6 +74,10 @@ export interface Profile {
   weightKg: number;
   activity: Activity;
   objective: Objective;
+  /** 目标体重 kg，0 = 未设置。减脂/增肌时用于算进度和预计达成时间。 */
+  targetWeightKg: number;
+  /** 每周节奏：温和 / 标准 / 较快。 */
+  pace: Pace;
   /** Free text for the AI: training, diet, constraints. */
   notes: string;
 }
@@ -101,6 +113,8 @@ export const DEFAULT_PROFILE: Profile = {
   weightKg: 65,
   activity: "light",
   objective: "maintain",
+  targetWeightKg: 0,
+  pace: "standard",
   notes: "",
 };
 

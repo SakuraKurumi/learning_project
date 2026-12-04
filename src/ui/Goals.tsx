@@ -3,13 +3,15 @@ import { useEffect, useMemo, useState } from "react";
 import { suggestGoals } from "../ai/goals";
 import { dayKey, weekStart } from "../data/dates";
 import { NOT_STORED } from "../data/db";
-import { baselineGoals, maintenanceKcal } from "../data/energy";
+import { baselineGoals, maintenanceKcal, objectiveKcalDelta, PACE_KG_WEEK } from "../data/energy";
 import {
   ACTIVITIES,
   type Activity,
   type Goals as GoalsT,
   OBJECTIVES,
   type Objective,
+  PACES,
+  type Pace,
   type Profile,
   SEXES,
   type Sex,
@@ -111,6 +113,25 @@ export function Goals() {
     JSON.stringify(profile) !== JSON.stringify(saved) ||
     JSON.stringify(goals) !== JSON.stringify(savedGoals);
   const set = <K extends keyof Profile>(k: K, v: Profile[K]) => setProfile({ ...profile, [k]: v });
+  // 减脂/增肌的具体目标：节奏 → 热量差 → 进度与预计达成时间
+  const paceRate = PACE_KG_WEEK[profile.objective][profile.pace];
+  const paceDelta = objectiveKcalDelta(profile);
+  const unclampedKcal = Math.round(maintenanceKcal(profile) + paceDelta);
+  const clampedByFloor = profile.objective !== "maintain" && Math.abs(baseline.kcal - unclampedKcal) > 5;
+  const hasTarget = profile.objective !== "maintain" && profile.targetWeightKg > 0;
+  const targetDiff = hasTarget ? profile.weightKg - profile.targetWeightKg : 0;
+  const weeksToTarget =
+    hasTarget && Math.abs(targetDiff) > 0.05 ? Math.abs(targetDiff) / Math.abs(paceRate) : 0;
+  const etaText =
+    weeksToTarget > 0
+      ? (() => {
+          const d = new Date(Date.now() + weeksToTarget * 7 * 86400000);
+          return `${d.getFullYear()} 年 ${d.getMonth() + 1} 月`;
+        })()
+      : null;
+  const targetBmi =
+    hasTarget && profile.heightCm > 0 ? profile.targetWeightKg / (profile.heightCm / 100) ** 2 : 0;
+  const fmtRate = (r: number) => (r > 0 ? "+" : "") + r;
 
   async function askAi() {
     if (!settings) return;
@@ -216,6 +237,15 @@ export function Goals() {
             <p className="mt-2 text-[11px] text-stone-400">
               中国成人标准：18.5~23.9 为正常
             </p>
+            {hasTarget ? (
+              <p className="mt-1.5 text-[11px] text-stone-400">
+                目标 <span className="num font-medium text-stone-600 dark:text-stone-300">{profile.targetWeightKg}</span> kg
+                {Math.abs(targetDiff) >= 0.1
+                  ? ` · 距目标还差 ${Math.abs(targetDiff).toFixed(1)} kg`
+                  : " · 已达到目标体重"}
+                {etaText ? ` · 预计 ${etaText} 达成` : ""}
+              </p>
+            ) : null}
           </div>
         <div>
           <span className="label">日常活动量</span>
@@ -250,6 +280,52 @@ export function Goals() {
               </button>
             ))}
           </div>
+          {profile.objective !== "maintain" ? (
+            <div className="mt-3 grid gap-3 rounded-xl border border-stone-100 bg-stone-50/60 p-3 dark:border-white/10 dark:bg-white/5">
+              <NumberField
+                label="目标体重" placeholder="55"
+                unit="kg"
+                value={profile.targetWeightKg}
+                min={30}
+                max={350}
+                onChange={(n) => set("targetWeightKg", n)}
+              />
+              <div>
+                <span className={LABEL_CLS}>每周节奏</span>
+                <div className="mt-1.5 flex flex-wrap gap-2">
+                  {(Object.keys(PACES) as Pace[]).map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      className="chip"
+                      aria-pressed={profile.pace === k}
+                      title={`${fmtRate(PACE_KG_WEEK[profile.objective][k])} kg/周`}
+                      onClick={() => set("pace", k)}
+                    >
+                      {PACES[k]}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <p className="text-xs leading-relaxed text-stone-500 dark:text-stone-400">
+                {hasTarget
+                  ? weeksToTarget > 0
+                    ? `按 ${fmtRate(paceRate)} kg/周，从 ${profile.weightKg}kg 到 ${profile.targetWeightKg}kg 约需 ${Math.ceil(weeksToTarget)} 周，预计 ${etaText} 达成。`
+                    : "目标体重和当前一致，可以直接保存。"
+                  : `按 ${fmtRate(paceRate)} kg/周计算热量差；填写目标体重后可看到进度和预计达成时间。`}
+              </p>
+              {clampedByFloor ? (
+                <Notice tone="warn">
+                  这个节奏算出 {unclampedKcal} 千卡，低于安全底线，已按 {baseline.kcal} 千卡兜底。
+                </Notice>
+              ) : null}
+              {targetBmi > 0 && targetBmi < 18.5 ? (
+                <Notice tone="warn">
+                  目标体重对应 BMI {targetBmi.toFixed(1)}，低于 18.5 的健康下限，建议咨询医生或调整目标。
+                </Notice>
+              ) : null}
+            </div>
+          ) : null}
         </div>
         <label>
           <span className="label">补充给 AI 的说明</span>

@@ -10,6 +10,7 @@ import {
   webSearchTools,
 } from "llm-connect";
 import { formatDay } from "../data/dates";
+import { PACE_KG_WEEK } from "../data/energy";
 import {
   ACTIVITIES,
   type AnswerEnd,
@@ -69,7 +70,7 @@ export function coachInstructions(
     `Answer in ${languageName(language)}.`,
     "",
     `Today is ${c.today}.`,
-    `Profile: ${p.sex}, ${p.age} y, ${p.heightCm} cm, ${p.weightKg} kg, activity ${ACTIVITIES[p.activity].label}, objective ${OBJECTIVES[p.objective]}.${p.notes.trim() ? ` Notes: ${p.notes.trim()}` : ""}`,
+    `Profile: ${p.sex}, ${p.age} y, ${p.heightCm} cm, ${p.weightKg} kg, activity ${ACTIVITIES[p.activity].label}, objective ${OBJECTIVES[p.objective]}${p.objective !== "maintain" && p.targetWeightKg > 0 ? `, target ${p.targetWeightKg} kg at ${PACE_KG_WEEK[p.objective][p.pace]} kg/week` : ""}.${p.notes.trim() ? ` Notes: ${p.notes.trim()}` : ""}`,
     `Daily goals: ${c.goals.kcal} kcal, protein ${c.goals.protein} g, carbs ${c.goals.carbs} g, fat ${c.goals.fat} g.`,
     `Logging streak: ${c.streak} days.`,
     "This week, day by day:",

@@ -1,6 +1,6 @@
 /** Daily goals from the profile, anchored on the Mifflin–St Jeor baseline. */
 import { languageName } from "llm-connect";
-import { maintenanceKcal, restingKcal } from "../data/energy";
+import { maintenanceKcal, PACE_KG_WEEK, restingKcal } from "../data/energy";
 import { ACTIVITIES, type Goals, OBJECTIVES, type Profile } from "../data/model";
 import type { WeekSummary } from "../data/stats";
 import { type CallContext, structured } from "./call";
@@ -21,6 +21,9 @@ export function goalsText(profile: Profile, baseline: Goals, week?: WeekSummary)
     `Profile: ${profile.sex}, ${profile.age} years, ${profile.heightCm} cm, ${profile.weightKg} kg.`,
     `Activity: ${ACTIVITIES[profile.activity].label} (${ACTIVITIES[profile.activity].hint}).`,
     `Objective: ${OBJECTIVES[profile.objective]}.`,
+    profile.objective !== "maintain" && profile.targetWeightKg > 0
+      ? `Target weight: ${profile.targetWeightKg} kg at ${PACE_KG_WEEK[profile.objective][profile.pace]} kg/week.`
+      : null,
     `Resting energy (Mifflin–St Jeor): ${Math.round(restingKcal(profile))} kcal; maintenance: ${Math.round(maintenanceKcal(profile))} kcal.`,
     `Baseline goals: ${baseline.kcal} kcal, protein ${baseline.protein} g, carbs ${baseline.carbs} g, fat ${baseline.fat} g.`,
   ];
