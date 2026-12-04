@@ -1,6 +1,7 @@
 /** Your model (llm-connect's settings store), the sync with GitHub and your data. */
 import { ENDPOINT_PRESETS, RESPONSE_LANGUAGES } from "llm-connect";
 import { useLlmSettings } from "llm-connect/react";
+import { Share } from "@capacitor/share";
 import { useEffect, useRef, useState } from "react";
 import { llm } from "../ai/settings";
 import { voiceLabel, voiceRoute } from "../ai/voice";
@@ -359,13 +360,36 @@ function DataBackup() {
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   }
 
+  /**
+   * 导出统一出口：手机 APP 的 WebView 没有下载管理器（a.download 会被静默忽略），
+   * 改为调起系统分享面板（可发微信/保存到文件）；浏览器保持下载行为。
+   */
+  async function exportOut(content: string, mime: string, name: string, okMsg: string) {
+    if ((window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()) {
+      setNotice("已打开系统分享：可发到微信文件传输助手，或保存到手机文件。");
+      try {
+        await Share.share({
+          title: name,
+          // data URL（base64）：安卓端分享插件会落成临时文件后分享
+          url: `data:${mime};base64,${btoa(unescape(encodeURIComponent(content)))}`,
+          dialogTitle: "导出数据",
+        });
+      } catch {
+        setNotice("分享未完成。可改用「从备份文件恢复」前的浏览器方式：用手机浏览器打开网址登录后导出。");
+      }
+      return;
+    }
+    download(content, mime, name);
+    setNotice(okMsg);
+  }
+
   /** CSV 单元格转义：含逗号/引号/换行时包引号。 */
   const csvCell = (v: string | number) => {
     const s = String(v);
     return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
   };
 
-  function exportCsv() {
+  async function exportCsv() {
     const meals: Record<Entry["mealType"], string> = {
       breakfast: "早餐",
       lunch: "午餐",
@@ -393,8 +417,7 @@ function DataBackup() {
       });
     // \uFEFF BOM：Excel 打开中文不乱码；\r\n 兼容部分表格软件
     const csv = "\uFEFF" + [head, ...rows].join("\r\n");
-    download(csv, "text/csv;charset=utf-8", `爱之歌食记记录-${dayKey()}.csv`);
-    setNotice("表格已导出，微信里收到后可直接用腾讯文档 / WPS 打开。");
+    await exportOut(csv, "text/csv;charset=utf-8", `爱之歌食记记录-${dayKey()}.csv`, "表格已导出，微信里收到后可直接用腾讯文档 / WPS 打开。");
   }
 
   async function exportBackup() {
@@ -402,8 +425,7 @@ function DataBackup() {
     setNotice(null);
     try {
       const json = JSON.stringify(await exportSnapshot());
-      download(json, "application/json", `爱之歌食记备份-${dayKey()}.json`);
-      setNotice("备份文件已导出，请保存到手机或电脑的安全位置。");
+      await exportOut(json, "application/json", `爱之歌食记备份-${dayKey()}.json`, "备份文件已导出，请保存到手机或电脑的安全位置。");
     } catch {
       setNotice("导出失败，请重试。");
     } finally {
@@ -446,7 +468,7 @@ function DataBackup() {
             onChange={(e) => {
               const v = e.target.value;
               setExportKind("");
-              if (v === "csv") exportCsv();
+              if (v === "csv") void exportCsv();
               if (v === "json") void exportBackup();
             }}
           >

@@ -22,6 +22,8 @@
     "@ai-sdk/mistral": "4.0.71",
     "@ai-sdk/openai": "4.0.101",
     "@ai-sdk/openai-compatible": "3.0.77",
+    "@capacitor/core": "^6.2.4",
+    "@capacitor/share": "^6.0.4",
     "ai": "7.0.152",
     "idb": "8.0.4",
     "llm-connect": "2.7.0",

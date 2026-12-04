@@ -46,6 +46,8 @@ function head(): Plugin {
 export default defineConfig({
   base: "./",
   plugins: [react(), tailwindcss(), head()],
+  // 提前打包 Capacitor 桥（手机壳里检测原生环境/调起分享用），避免开发时首次 import 触发二次优化
+  optimizeDeps: { include: ["@capacitor/core", "@capacitor/share"] },
   build: { target: "es2023", chunkSizeWarningLimit: 2000 },
   // Its own port, so a preview from another project is never mistaken for this one.
   preview: { port: 4317, strictPort: true },

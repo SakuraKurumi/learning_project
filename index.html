@@ -25,7 +25,7 @@
       window.addEventListener("error", (e) => {
         try {
           const arr = JSON.parse(localStorage.getItem("err-log") || "[]");
-          arr.push(String(e.message) + " @+" + String(e.lineno));
+          arr.push(String((e.error && e.error.stack) || e.message));
           localStorage.setItem("err-log", JSON.stringify(arr.slice(-10)));
         } catch {}
       });
@@ -49,7 +49,12 @@
     <div id="root"></div>
     <script type="module" src="./src/main.tsx"></script>
     <script>
-      if ("serviceWorker" in navigator) {
+      // 本地开发不注册 SW：缓存优先策略会把 vite 的开发模块缓存住，热更新直接失效
+      if (
+        "serviceWorker" in navigator &&
+        location.hostname !== "localhost" &&
+        location.hostname !== "127.0.0.1"
+      ) {
         window.addEventListener("load", () => {
           navigator.serviceWorker.register("./sw.js").catch(() => {});
         });
