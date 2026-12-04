@@ -156,14 +156,14 @@ export function Week({ date }: { date?: string | undefined }) {
       </div>
 
       <section className="card mt-4" aria-label="每日热量">
-        <div className="relative mt-5 flex h-48 gap-2">
-          {/* 纵轴刻度：顶/中/底三档 */}
-          <div className="flex w-10 shrink-0 flex-col items-end justify-between text-[10px] text-stone-400">
-            <span className="num">{tickTop}</span>
-            <span className="num">{Math.round(tickTop / 2)}</span>
-            <span className="num">0</span>
+        <div className="relative mt-5 h-48">
+          {/* 纵轴刻度：叠放在图区左缘、对齐三条网格线，图区占满整卡宽度，左右留白对称 */}
+          <div className="pointer-events-none absolute inset-y-0 left-0 z-10 flex flex-col justify-between text-[10px] text-stone-400">
+            <span className="num -translate-y-1/2">{tickTop}</span>
+            <span className="num -translate-y-1/2">{Math.round(tickTop / 2)}</span>
+            <span className="num -translate-y-1/2">0</span>
           </div>
-          <div className="relative flex-1">
+          <div className="relative h-full">
             <div className="pointer-events-none absolute inset-x-0 top-0 border-t border-stone-100 dark:border-stone-800" />
             <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-stone-100 dark:border-stone-800" />
             <div className="pointer-events-none absolute inset-x-0 bottom-0 border-t border-stone-200 dark:border-stone-700" />
@@ -218,7 +218,7 @@ export function Week({ date }: { date?: string | undefined }) {
             </div>
           </div>
         </div>
-        <div className="mt-2 grid grid-cols-7 gap-2 pl-12 text-center text-xs sm:gap-4">
+        <div className="mt-2 grid grid-cols-7 gap-2 text-center text-xs sm:gap-4">
           {week.days.map((d) => (
             <span
               key={d.date}
