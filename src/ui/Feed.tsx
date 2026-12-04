@@ -1,11 +1,107 @@
 /** 群友动态：公开用户的记录时间流（默认最近 30 天，新→旧；可按人/按日期精准筛选）。 */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as tcb from "../cloud/tcb";
 import { dayKey } from "../data/dates";
 import { Button, Icon, PageTitle, Spinner } from "./kit";
 import { CalendarButton } from "./DateNav";
 import { go } from "./router";
 import { useApp } from "./state";
+
+/** 头像圆标：有头像用头像，没有用首字占位。 */
+function AvatarDot({ avatar, name, size }: { avatar?: string | null; name: string; size: string }) {
+  return avatar ? (
+    <img src={avatar} alt="" className={`${size} shrink-0 rounded-full object-cover`} />
+  ) : (
+    <span className={`${size} shrink-0 place-items-center rounded-full bg-brand-600 font-bold text-white`}>
+      {(name || "友").trim().slice(0, 1)}
+    </span>
+  );
+}
+
+/** 选人下拉（自定义面板）：原生 select 的选项不能放头像，所以自己画列表。 */
+function PersonPicker({
+  people,
+  value,
+  onChange,
+}: {
+  people: tcb.PublicPeer[];
+  value: string | null;
+  onChange: (uid: string | null) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDoc = (e: MouseEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [open]);
+
+  const current = people.find((p) => p.uid === value);
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        type="button"
+        onClick={() => setOpen(!open)}
+        className="flex w-36 items-center gap-2 rounded-xl border border-stone-300 bg-white py-2 pl-2.5 pr-9 text-sm text-stone-900 outline-none transition-colors duration-150 hover:border-stone-400 focus:border-brand-500 dark:border-white/15 dark:bg-[#17171a] dark:text-stone-100"
+        aria-expanded={open}
+      >
+        {current ? (
+          <AvatarDot avatar={current.avatar} name={current.nickname} size="size-5 grid" />
+        ) : (
+          <span className="grid size-5 shrink-0 place-items-center rounded-full bg-stone-200 dark:bg-stone-700">
+            <Icon name="users" className="size-3 text-stone-500 dark:text-stone-400" />
+          </span>
+        )}
+        <span className="min-w-0 flex-1 truncate text-left">
+          {current?.nickname || "全部人"}
+        </span>
+        <Icon
+          name="down"
+          className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-stone-400"
+        />
+      </button>
+      {open ? (
+        <div className="absolute left-0 top-full z-20 mt-1 w-44 overflow-hidden rounded-xl border border-stone-200 bg-white py-1 shadow-lg dark:border-white/15 dark:bg-[#17171a]">
+          <button
+            type="button"
+            onClick={() => {
+              onChange(null);
+              setOpen(false);
+            }}
+            className={`flex w-full items-center gap-2 px-3 py-2 text-sm transition hover:bg-stone-100 dark:hover:bg-white/10 ${
+              !value ? "bg-brand-50 font-medium text-brand-800 dark:bg-brand-900/40 dark:text-brand-300" : "text-stone-700 dark:text-stone-200"
+            }`}
+          >
+            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-stone-200 dark:bg-stone-700">
+              <Icon name="users" className="size-3.5 text-stone-500 dark:text-stone-400" />
+            </span>
+            全部人
+          </button>
+          {people.map((p) => (
+            <button
+              key={p.uid}
+              type="button"
+              onClick={() => {
+                onChange(p.uid);
+                setOpen(false);
+              }}
+              className={`flex w-full items-center gap-2 px-3 py-2 text-sm transition hover:bg-stone-100 dark:hover:bg-white/10 ${
+                value === p.uid ? "bg-brand-50 font-medium text-brand-800 dark:bg-brand-900/40 dark:text-brand-300" : "text-stone-700 dark:text-stone-200"
+              }`}
+            >
+              <AvatarDot avatar={p.avatar} name={p.nickname} size="size-6 grid" />
+              <span className="min-w-0 flex-1 truncate text-left">{p.nickname || "群友"}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 const MEAL_LABELS: Record<string, string> = {
   breakfast: "早餐",
@@ -93,26 +189,9 @@ export function Feed() {
         </Button>
       </PageTitle>
 
-      {/* 筛选区：按人（下拉框，人再多也不用拖）+ 按日期（日历），选完带参数精准查询 */}
+      {/* 筛选区：按人（头像下拉）+ 按日期（日历），选完带参数精准查询 */}
       <div className="card mb-3 flex flex-wrap items-center gap-2 p-3">
-        <div className="relative">
-          <select
-            className="w-36 appearance-none rounded-xl border border-stone-300 bg-white py-2 pl-3 pr-9 text-sm text-stone-900 outline-none transition-colors duration-150 hover:border-stone-400 focus:border-brand-500 dark:border-white/15 dark:bg-[#17171a] dark:text-stone-100"
-            value={filterUid ?? ""}
-            onChange={(e) => setFilterUid(e.target.value || null)}
-          >
-            <option value="">全部人</option>
-            {(people ?? []).map((p) => (
-              <option key={p.uid} value={p.uid}>
-                {p.nickname || "群友"}
-              </option>
-            ))}
-          </select>
-          <Icon
-            name="down"
-            className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-stone-400"
-          />
-        </div>
+        <PersonPicker people={people ?? []} value={filterUid} onChange={setFilterUid} />
         <CalendarButton date={filterDate ?? today} max={today} onPick={(v) => setFilterDate(v)} />
         {filterDate ? (
           <button type="button" className="chip" onClick={() => setFilterDate(null)}>
