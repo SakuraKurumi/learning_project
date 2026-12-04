@@ -18,6 +18,8 @@ import { kcalFromMacros, weekSummary } from "../data/stats";
 import { Button, Notice, PageTitle } from "./kit";
 import { useApp } from "./state";
 
+/** 数字输入框：默认空白（灰色示例占位），聚焦自动全选，失焦校验钳制范围——杜绝前导 0。 */
+const LABEL_CLS = "text-[13px] text-gray-400";
 function NumberField({
   label,
   value,
@@ -25,6 +27,7 @@ function NumberField({
   onChange,
   min = 0,
   max,
+  placeholder,
 }: {
   label: string;
   value: number;
@@ -32,19 +35,43 @@ function NumberField({
   onChange: (n: number) => void;
   min?: number;
   max?: number;
+  placeholder?: string;
 }) {
+  // null = 未在编辑，显示外部值；编辑中的草稿用字符串存，杜绝前导 0
+  const [raw, setRaw] = useState<string | null>(null);
+  const shown = raw ?? (value > 0 ? String(value) : "");
+
   return (
-    <label>
-      <span className="label">{label}</span>
+    <label className="grid gap-1.5">
+      <span className={LABEL_CLS}>{label}</span>
       <div className="relative">
         <input
-          className="input num pr-12"
-          type="number"
+          className={`no-spin num h-11 w-full rounded-xl border border-stone-200 bg-white px-3 text-sm text-stone-900 outline-none transition-colors duration-150 hover:border-stone-300 focus:border-green-500 dark:border-white/10 dark:bg-[#17171a] dark:text-stone-100 dark:hover:border-white/20 dark:focus:border-green-500 ${shown === "" ? "text-stone-400 dark:text-stone-500" : ""} pr-10`}
+          type="text"
           inputMode="decimal"
-          min={min}
-          {...(max !== undefined ? { max } : {})}
-          value={value}
-          onChange={(e) => onChange(Number(e.target.value) || 0)}
+          value={shown}
+          placeholder={placeholder ?? "0"}
+          onFocus={(e) => e.currentTarget.select()}
+          onChange={(e) => {
+            const v = e.target.value.replace(/[^\d.]/g, "");
+            setRaw(v);
+            const n = Number(v);
+            // 输入值在合法范围内才同步给上层（避免打字过程中误提交越界值）
+            if (v !== "" && !Number.isNaN(n) && n >= min && (max === undefined || n <= max)) {
+              onChange(n);
+            }
+          }}
+          onBlur={() => {
+            if (raw === null) return;
+            const n = Number(raw);
+            if (raw !== "" && !Number.isNaN(n) && n >= min && (max === undefined || n <= max)) {
+              onChange(n);
+              setRaw(String(n));
+            } else {
+              // 空或越界：放弃草稿，回显上一个有效值
+              setRaw(null);
+            }
+          }}
         />
         <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-xs text-stone-400">
           {unit}
@@ -146,7 +173,7 @@ export function Goals() {
             </select>
           </label>
           <NumberField
-            label="年龄"
+            label="年龄" placeholder="30"
             unit="岁"
             value={profile.age}
             min={14}
@@ -154,7 +181,7 @@ export function Goals() {
             onChange={(n) => set("age", n)}
           />
           <NumberField
-            label="身高"
+            label="身高" placeholder="170"
             unit="cm"
             value={profile.heightCm}
             min={100}
@@ -162,7 +189,7 @@ export function Goals() {
             onChange={(n) => set("heightCm", n)}
           />
             <NumberField
-              label="体重"
+              label="体重" placeholder="65"
               unit="kg"
               value={profile.weightKg}
               min={30}
@@ -257,25 +284,25 @@ export function Goals() {
         {applied ? <Notice>{applied}</Notice> : null}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <NumberField
-            label="热量"
+            label="热量" placeholder="2000"
             unit="千卡"
             value={goals.kcal}
             onChange={(n) => setGoals({ ...goals, kcal: n })}
           />
           <NumberField
-            label="蛋白质"
+            label="蛋白质" placeholder="110"
             unit="g"
             value={goals.protein}
             onChange={(n) => setGoals({ ...goals, protein: n })}
           />
           <NumberField
-            label="碳水化合物"
+            label="碳水化合物" placeholder="250"
             unit="g"
             value={goals.carbs}
             onChange={(n) => setGoals({ ...goals, carbs: n })}
           />
           <NumberField
-            label="脂肪"
+            label="脂肪" placeholder="70"
             unit="g"
             value={goals.fat}
             onChange={(n) => setGoals({ ...goals, fat: n })}

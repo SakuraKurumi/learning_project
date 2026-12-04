@@ -5,6 +5,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#0f0f0f" />
+    <script>
+      // 临时调试：捕获渲染崩溃写入 localStorage（诊断后移除）
+      window.addEventListener("error", (e) => {
+        try {
+          const arr = JSON.parse(localStorage.getItem("err-log") || "[]");
+          arr.push(String(e.message) + " @+" + String(e.lineno));
+          localStorage.setItem("err-log", JSON.stringify(arr.slice(-10)));
+        } catch {}
+      });
+      window.addEventListener("unhandledrejection", (e) => {
+        try {
+          const arr = JSON.parse(localStorage.getItem("err-log") || "[]");
+          arr.push("rejection: " + String(e.reason));
+          localStorage.setItem("err-log", JSON.stringify(arr.slice(-10)));
+        } catch {}
+      });
+    </script>
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
