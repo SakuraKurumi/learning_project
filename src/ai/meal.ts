@@ -16,7 +16,10 @@ export type ModelAudio = ModelImage;
 
 export interface MealInput {
   text?: string;
+  /** 主图。 */
   image?: ModelImage;
+  /** 同一餐的附加照片：全部交给 AI，合并估算合计热量。 */
+  images?: ModelImage[];
   audio?: ModelAudio;
   /** The meal type the user already picked, if any. */
   mealType?: MealType;
@@ -89,6 +92,7 @@ export function mealInstructions(language: string | undefined): string {
     "Count cooking fat, sauces, dressings, sugar and milk in drinks when they are likely, as their own items.",
     "From a voice recording, listen for every food and quantity said, and write what was said in heard.",
     "From a photo, judge portions against the plate, cutlery and hands; mention the main uncertainty in notes.",
+    "When several photos are given, they all show the same meal: treat them as one meal and estimate the combined total of everything eaten across all of them.",
     "Keep kcal consistent with the macros (4 kcal/g protein and carbs, 9 kcal/g fat, 7 kcal/g alcohol).",
     "If the input is not food at all, return a single item named 'Nothing to log' with zeros and low confidence.",
     `Write titles, food names, quantities and notes in ${languageName(language)}.`,
@@ -113,7 +117,13 @@ export function mealText(input: MealInput): string {
   } else {
     lines.push("What I ate is in the photo.");
   }
-  if (input.image && !input.previous) lines.push("The photo shows the meal.");
+  if (input.image && !input.previous) {
+    lines.push(
+      input.images?.length
+        ? "The photos all show the same meal: estimate the combined total of everything eaten across all of them."
+        : "The photo shows the meal.",
+    );
+  }
   lines.push(
     input.mealType
       ? `Meal type: ${input.mealType}.`
@@ -135,7 +145,7 @@ export async function analyzeMeal(
   const content: Exclude<ModelMessage["content"], string> = [
     { type: "text", text: mealText(input) },
   ];
-  for (const file of [input.image, input.audio]) {
+  for (const file of [input.image, ...(input.images ?? []), input.audio]) {
     if (file) {
       content.push({
         type: "file",

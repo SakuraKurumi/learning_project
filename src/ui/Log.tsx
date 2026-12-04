@@ -400,7 +400,12 @@ export function Log({ date }: { date?: string | undefined }) {
                     {
                       previous: toAnswer(draft, answer),
                       correction,
-                      ...(photo && source === "photo" ? { image: photo.model } : {}),
+                      ...(photo && source === "photo"
+                        ? {
+                            image: photo.model,
+                            ...(extra.length ? { images: extra.map((p) => p.model) } : {}),
+                          }
+                        : {}),
                     },
                     source,
                     day,
@@ -543,7 +548,7 @@ export function Log({ date }: { date?: string | undefined }) {
                     </button>
                   ) : null}
                   <p className="text-[11px] leading-relaxed text-stone-400">
-                    第一张给 AI 识别热量；一桌菜拍不下就多拍几张（最多共 9 张，点图上的 × 可移除）。
+                    所有照片都会交给 AI 识别，热量按合计估算；一桌菜拍不下就多拍几张（最多共 9 张，点图上的 × 可移除）。
                   </p>
                 </>
               ) : (
@@ -584,7 +589,19 @@ export function Log({ date }: { date?: string | undefined }) {
                 icon="spark"
                 busy={!!busy}
                 disabled={!photo}
-                onClick={() => photo && void estimate(settings, { text, image: photo.model }, "photo", day)}
+                onClick={() =>
+                  photo &&
+                  void estimate(
+                    settings,
+                    {
+                      text,
+                      image: photo.model,
+                      ...(extra.length ? { images: extra.map((p) => p.model) } : {}),
+                    },
+                    "photo",
+                    day,
+                  )
+                }
               >
                 {busy ?? "根据照片估算热量"}
               </Button>
