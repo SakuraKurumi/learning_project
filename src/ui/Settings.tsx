@@ -328,18 +328,6 @@ export function Settings() {
       <CloudAccount />
 
       <DataBackup />
-
-      <p className="mt-6 text-center text-xs text-stone-400">
-        开源项目 ·{" "}
-        <a
-          className="underline"
-          href="https://github.com/maxgfr/calorie-ai-tracker"
-          target="_blank"
-          rel="noreferrer"
-        >
-          github.com/maxgfr/calorie-ai-tracker
-        </a>
-      </p>
     </>
   );
 }
@@ -597,7 +585,7 @@ ${cards || '<div class="empty">还没有记录</div>'}
   }
 
   return (
-    <section className="card mt-4 grid gap-3">
+    <section className="card mt-7 grid gap-3">
       <h2 className="font-semibold">数据与备份</h2>
       <p className="text-sm text-stone-600 dark:text-stone-300">
         记录、个人资料和目标存在云端账号里（登录时自动同步），本机同时保留一份离线可用，当前共{" "}

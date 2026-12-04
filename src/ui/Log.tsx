@@ -178,8 +178,8 @@ export function Log({ date }: { date?: string | undefined }) {
         setLog({ photo: { ...p, url: URL.createObjectURL(p.thumbnail) } });
         return;
       }
-      if (store.extra.length >= MAX_PHOTOS - 1) {
-        setLog({ error: `照片已达上限：主图 1 张 + 附加 ${MAX_PHOTOS - 1} 张。` });
+      if (store.extra.length + (store.photo ? 1 : 0) >= MAX_PHOTOS) {
+        setLog({ error: `照片已达上限（最多 ${MAX_PHOTOS} 张）。` });
         return;
       }
       setLog({ extra: [...store.extra, { ...p, url: URL.createObjectURL(p.thumbnail) }] });
@@ -191,6 +191,17 @@ export function Log({ date }: { date?: string | undefined }) {
   function removeExtra(p: LogPhoto) {
     URL.revokeObjectURL(p.url);
     setLog({ extra: store.extra.filter((x) => x !== p) });
+  }
+
+  /** 移除主图：有附加图时第一张自动升为主图，否则回到空的拍照/相册状态。 */
+  function removeMain() {
+    if (store.photo) URL.revokeObjectURL(store.photo.url);
+    const [first, ...rest] = store.extra;
+    if (first) {
+      setLog({ photo: first, extra: rest });
+    } else {
+      setLog({ photo: null, extra: [] });
+    }
   }
 
   async function toggleVoice() {
@@ -451,14 +462,25 @@ export function Log({ date }: { date?: string | undefined }) {
               />
               {photo ? (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => fileInput.current?.click()}
-                    className="overflow-hidden rounded-xl"
-                    aria-label="更换照片"
-                  >
-                    <img src={photo.url} alt="你的餐食" className="max-h-72 w-full object-cover" />
-                  </button>
+                  <div className="relative">
+                    <button
+                      type="button"
+                      onClick={() => fileInput.current?.click()}
+                      className="block w-full overflow-hidden rounded-xl"
+                      aria-label="更换照片"
+                    >
+                      <img src={photo.url} alt="你的餐食" className="max-h-72 w-full object-cover" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={removeMain}
+                      className="absolute top-2 right-2 grid size-7 place-items-center rounded-full bg-stone-900/80 text-sm text-white transition hover:bg-stone-900"
+                      aria-label="移除主图"
+                      title="移除这张照片"
+                    >
+                      ×
+                    </button>
+                  </div>
                   {extra.length ? (
                     <div className="grid grid-cols-4 gap-2">
                       {extra.map((p) => (
@@ -480,17 +502,17 @@ export function Log({ date }: { date?: string | undefined }) {
                       ))}
                     </div>
                   ) : null}
-                  {extra.length < MAX_PHOTOS - 1 ? (
+                  {extra.length + 1 < MAX_PHOTOS ? (
                     <button
                       type="button"
                       onClick={() => fileInput.current?.click()}
                       className="rounded-xl border-2 border-dashed border-stone-300 py-2 text-sm font-medium text-stone-500 transition hover:border-brand-500 hover:text-brand-700 dark:border-stone-700"
                     >
-                      ＋ 再添加一张（已加 {extra.length}/{MAX_PHOTOS - 1} 张）
+                      ＋ 再添加一张（已拍 {extra.length + 1}/{MAX_PHOTOS} 张）
                     </button>
                   ) : null}
                   <p className="text-[11px] leading-relaxed text-stone-400">
-                    第一张给 AI 识别热量；一桌菜拍不下就点上面多拍几张（最多 8 张附加）。
+                    第一张给 AI 识别热量；一桌菜拍不下就多拍几张（最多共 9 张，点图上的 × 可移除）。
                   </p>
                 </>
               ) : (
