@@ -82,7 +82,12 @@ export function Week({ date }: { date?: string | undefined }) {
   const week = useMemo(() => weekSummary(entries, start, goals), [entries, start, goals]);
   const thisWeek = start === weekStart(today);
   const end = addDays(start, 6);
-  const range = `${parseDay(start).toLocaleDateString("zh-CN", { day: "numeric", month: "short" })} – ${parseDay(end).toLocaleDateString("zh-CN", { day: "numeric", month: "short" })}`;
+  // 数字短格式（10.26 – 11.1）：两位数日期也不会把头部挤换行
+  const fmtShort = (d: string) => {
+    const dt = parseDay(d);
+    return `${dt.getMonth() + 1}.${dt.getDate()}`;
+  };
+  const range = `${fmtShort(start)} – ${fmtShort(end)}`;
 
   const max = Math.max(goals.kcal * 1.3, ...week.days.map((d) => d.kcal));
   const tickTop = Math.max(100, Math.round(max / 100) * 100);
@@ -107,7 +112,10 @@ export function Week({ date }: { date?: string | undefined }) {
             <Icon name="left" />
           </a>
           {!thisWeek ? (
-            <a className="chip" href={href({ name: "week" })}>
+            <a
+              className="rounded-lg border border-stone-300 bg-white px-2.5 py-[5px] text-xs font-medium text-stone-800 transition hover:bg-stone-100 dark:border-white/15 dark:bg-white/5 dark:text-stone-100 dark:hover:bg-white/10"
+              href={href({ name: "week" })}
+            >
               本周
             </a>
           ) : null}

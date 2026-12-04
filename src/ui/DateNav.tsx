@@ -90,7 +90,10 @@ export function DateNav({
       </div>
       <div className="flex items-center gap-2">
         {date !== today ? (
-          <a className="chip" href={hrefFor(today)}>
+          <a
+            className="rounded-lg border border-stone-300 bg-white px-2.5 py-[5px] text-xs font-medium text-stone-800 transition hover:bg-stone-100 dark:border-white/15 dark:bg-white/5 dark:text-stone-100 dark:hover:bg-white/10"
+            href={hrefFor(today)}
+          >
             回到今天
           </a>
         ) : null}
