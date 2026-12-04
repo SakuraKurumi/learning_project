@@ -116,7 +116,7 @@ export function Week({ date }: { date?: string | undefined }) {
               className="rounded-lg border border-stone-300 bg-white px-2.5 py-[5px] text-xs font-medium text-stone-800 transition hover:bg-stone-100 dark:border-white/15 dark:bg-white/5 dark:text-stone-100 dark:hover:bg-white/10"
               href={href({ name: "week" })}
             >
-              本周
+              回到本周
             </a>
           ) : null}
           <a

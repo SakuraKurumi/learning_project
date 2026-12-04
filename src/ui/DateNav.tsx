@@ -31,14 +31,21 @@ export function CalendarButton({
 
   return (
     <>
+      {/* 非受控（key 同步外部日期）：弹窗里点日期立即触发 onInput 跳转，
+          不等失焦的 change 事件；受控 value 会被重渲染冲掉弹窗刚填的值 */}
       <input
+        key={date}
         ref={picker}
         type="date"
-        value={date}
+        defaultValue={date}
         max={max}
+        onInput={(e) => {
+          const v = e.currentTarget.value;
+          if (v && v !== date) onPick(v);
+        }}
         onChange={(e) => {
-          const v = e.target.value;
-          if (v) onPick(v);
+          const v = e.currentTarget.value;
+          if (v && v !== date) onPick(v);
         }}
         className="absolute size-px opacity-0"
         tabIndex={-1}
