@@ -1,7 +1,9 @@
-/** 群友动态：公开用户的记录时间流（最近 30 天，新→旧）。 */
+/** 群友动态：公开用户的记录时间流（默认最近 30 天，新→旧；可按人/按日期精准筛选）。 */
 import { useEffect, useState } from "react";
 import * as tcb from "../cloud/tcb";
-import { Button, PageTitle, Spinner } from "./kit";
+import { dayKey } from "../data/dates";
+import { Button, Icon, PageTitle, Spinner } from "./kit";
+import { CalendarButton } from "./DateNav";
 import { go } from "./router";
 import { useApp } from "./state";
 
@@ -29,12 +31,19 @@ export function Feed() {
   const [items, setItems] = useState<tcb.FeedItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  /** 筛选：只看某人 / 只看某天（可组合）；null = 不筛选。 */
+  const [filterUid, setFilterUid] = useState<string | null>(null);
+  const [filterDate, setFilterDate] = useState<string | null>(null);
+  /** 筛选人用的公开名单（头像 chips）。 */
+  const [people, setPeople] = useState<tcb.PublicPeer[] | null>(null);
+
+  const today = dayKey();
 
   async function load() {
     setError(null);
     setRefreshing(true);
     try {
-      setItems(await tcb.getPublicFeed(30));
+      setItems(await tcb.getPublicFeed(30, filterUid ?? undefined, filterDate ?? undefined));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -44,8 +53,15 @@ export function Feed() {
 
   useEffect(() => {
     if (cloud.user) void load();
-    // biome-ignore 忽略：仅在登录态变化时加载
-  }, [cloud.user]);
+    // biome-ignore 忽略：筛选条件或登录态变化时重新查询
+  }, [cloud.user, filterUid, filterDate]);
+
+  useEffect(() => {
+    tcb
+      .listPublicUsers()
+      .then((list) => setPeople(list))
+      .catch(() => {});
+  }, []);
 
   if (!cloud.user) {
     return (
@@ -77,6 +93,50 @@ export function Feed() {
         </Button>
       </PageTitle>
 
+      {/* 筛选区：按人（下拉框，人再多也不用拖）+ 按日期（日历），选完带参数精准查询 */}
+      <div className="card mb-3 flex flex-wrap items-center gap-2 p-3">
+        <div className="relative">
+          <select
+            className="w-36 appearance-none rounded-xl border border-stone-300 bg-white py-2 pl-3 pr-9 text-sm text-stone-900 outline-none transition-colors duration-150 hover:border-stone-400 focus:border-brand-500 dark:border-white/15 dark:bg-[#17171a] dark:text-stone-100"
+            value={filterUid ?? ""}
+            onChange={(e) => setFilterUid(e.target.value || null)}
+          >
+            <option value="">全部人</option>
+            {(people ?? []).map((p) => (
+              <option key={p.uid} value={p.uid}>
+                {p.nickname || "群友"}
+              </option>
+            ))}
+          </select>
+          <Icon
+            name="down"
+            className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-stone-400"
+          />
+        </div>
+        <CalendarButton date={filterDate ?? today} max={today} onPick={(v) => setFilterDate(v)} />
+        {filterDate ? (
+          <button type="button" className="chip" onClick={() => setFilterDate(null)}>
+            日期 {filterDate} ×
+          </button>
+        ) : (
+          <span className="text-xs text-stone-400 dark:text-stone-500">
+            点日历查任意一天（不选 = 最近 30 天）
+          </span>
+        )}
+        {filterUid || filterDate ? (
+          <button
+            type="button"
+            className="ml-auto text-xs text-stone-400 underline dark:text-stone-500"
+            onClick={() => {
+              setFilterUid(null);
+              setFilterDate(null);
+            }}
+          >
+            清除全部筛选
+          </button>
+        ) : null}
+      </div>
+
       {error ? (
         <div className="card grid gap-3 text-center">
           <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>
@@ -92,8 +152,25 @@ export function Feed() {
         </div>
       ) : items.length === 0 ? (
         <div className="card text-center text-sm text-stone-500 dark:text-stone-400">
-          <p>最近 30 天还没有动态。</p>
-          <p className="mt-1">记一餐并保持「公开」，你的美食就会出现在这里。</p>
+          <p>
+            {filterUid || filterDate
+              ? "该筛选条件下没有找到记录。"
+              : "最近 30 天还没有动态。"}
+          </p>
+          {filterUid || filterDate ? (
+            <button
+              type="button"
+              className="mt-1 text-xs text-brand-700 underline dark:text-brand-400"
+              onClick={() => {
+                setFilterUid(null);
+                setFilterDate(null);
+              }}
+            >
+              清除筛选
+            </button>
+          ) : (
+            <p className="mt-1">记一餐并保持「公开」，你的美食就会出现在这里。</p>
+          )}
         </div>
       ) : (
         <ul className="grid gap-3">
