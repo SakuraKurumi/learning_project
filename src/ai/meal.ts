@@ -110,6 +110,13 @@ export function mealText(input: MealInput): string {
     lines.push("Your previous estimate:", JSON.stringify(input.previous));
     lines.push(`The user corrects it: ${input.correction?.trim() || "(no comment)"}`);
     lines.push("Return the whole meal again with the correction applied.");
+    if (input.image) {
+      lines.push(
+        input.images?.length
+          ? "The meal's photos are attached: take them into account when applying the correction."
+          : "The meal's photo is attached: take it into account when applying the correction.",
+      );
+    }
   } else if (input.text?.trim()) {
     lines.push(`What I ate: ${input.text.trim()}`);
   } else if (input.audio) {

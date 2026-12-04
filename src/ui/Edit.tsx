@@ -1,6 +1,7 @@
 /** Change a saved meal by hand, or ask the AI to correct it. */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { analyzeMeal } from "../ai/meal";
+import { preparePhoto } from "../ai/image";
 import { NOT_STORED } from "../data/db";
 import { Button, Notice, PageTitle } from "./kit";
 import { toAnswer } from "./Log";
@@ -51,6 +52,7 @@ export function Edit({ id }: { id: string }) {
   );
   const [busy, setBusy] = useState<"save" | "fix" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const addInput = useRef<HTMLInputElement>(null);
 
   if (!entry || !draft) {
     return (
@@ -72,6 +74,26 @@ export function Edit({ id }: { id: string }) {
     });
   }
 
+  /** 补拍/添加一张：没主图先当主图，有则排进附加图；总数上限 9 张。 */
+  async function addPhoto(file: File | undefined) {
+    if (!file) return;
+    try {
+      const p = await preparePhoto(file);
+      setPhotos((cur) => {
+        if ((cur.photo ? 1 : 0) + cur.photos.length >= 9) {
+          setError("照片已达上限（最多 9 张）。");
+          return cur;
+        }
+        setError(null);
+        return cur.photo
+          ? { ...cur, photos: [...cur.photos, p.thumbnail] }
+          : { photo: p.thumbnail, photos: cur.photos };
+      });
+    } catch {
+      setError("无法读取该图片，请尝试 JPEG 或 PNG 格式。");
+    }
+  }
+
   const photoCount = (photos.photo ? 1 : 0) + photos.photos.length;
 
   async function fix(correction: string) {
@@ -79,7 +101,26 @@ export function Edit({ id }: { id: string }) {
     setBusy("fix");
     setError(null);
     try {
-      const a = await analyzeMeal({ settings }, { previous: toAnswer(draft), correction });
+      // 修正时把这条记录的全部照片一起交给 AI，重算依据更完整
+      const imgs = await Promise.all(
+        [photos.photo, ...photos.photos]
+          .filter((p): p is Blob => p !== undefined)
+          .map(async (p) => ({
+            data: new Uint8Array(await p.arrayBuffer()),
+            mediaType: p.type || "image/jpeg",
+          })),
+      );
+      const main = imgs[0];
+      const a = await analyzeMeal(
+        { settings },
+        {
+          previous: toAnswer(draft),
+          correction,
+          ...(main
+            ? { image: main, ...(imgs.length > 1 ? { images: imgs.slice(1) } : {}) }
+            : {}),
+        },
+      );
       setDraft({
         ...draft,
         title: a.title,
@@ -111,11 +152,11 @@ export function Edit({ id }: { id: string }) {
           删除
         </Button>
       </PageTitle>
-      {photoCount ? (
-        <section className="card grid gap-2">
-          <h2 className="text-sm font-semibold">
-            照片（{photoCount} 张{photos.photo ? "，第一张为主图" : ""}）
-          </h2>
+      <section className="card grid gap-2">
+        <h2 className="text-sm font-semibold">
+          照片（{photoCount} 张{photos.photo ? "，第一张为主图" : ""}）
+        </h2>
+        {photoCount ? (
           <div className="grid grid-cols-3 gap-2">
             {photos.photo ? (
               <PhotoCell photo={photos.photo} onRemove={() => removePhoto(0)} />
@@ -128,9 +169,32 @@ export function Edit({ id }: { id: string }) {
               />
             ))}
           </div>
-          <p className="text-[11px] text-stone-400">点照片上的 × 可删除；保存后生效。</p>
-        </section>
-      ) : null}
+        ) : (
+          <p className="text-xs text-stone-400">这条记录还没有照片，点下面补拍一张。</p>
+        )}
+        {photoCount < 9 ? (
+          <button
+            type="button"
+            onClick={() => addInput.current?.click()}
+            className="rounded-xl border-2 border-dashed border-stone-300 py-2 text-sm font-medium text-stone-500 transition hover:border-brand-500 hover:text-brand-700 dark:border-stone-700"
+          >
+            ＋ 添加照片（{photoCount}/9）
+          </button>
+        ) : null}
+        <input
+          ref={addInput}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            void addPhoto(e.target.files?.[0]);
+            e.target.value = "";
+          }}
+        />
+        <p className="text-[11px] text-stone-400">
+          点照片上的 × 可删除；增删照片后需点下方「保存修改」生效。
+        </p>
+      </section>
       <MealEditor
         draft={draft}
         onChange={setDraft}
