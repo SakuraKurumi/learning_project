@@ -15,9 +15,11 @@ import {
   type Profile,
   SEXES,
   type Sex,
+  type WeightEntry,
 } from "../data/model";
 import { kcalFromMacros, weekSummary } from "../data/stats";
 import { Button, Icon, Notice, PageTitle } from "./kit";
+import { CalendarButton } from "./DateNav";
 import { useApp } from "./state";
 
 /** 数字输入框：默认空白（灰色示例占位），聚焦自动全选，失焦校验钳制范围——杜绝前导 0。 */
@@ -93,6 +95,7 @@ export function Goals() {
   const [saveError, setSaveError] = useState<string | null>(null);
   /** 「使用基础公式值」点下后的反馈，避免数值没变化时看起来像没反应。 */
   const [applied, setApplied] = useState<string | null>(null);
+  const [weightSaved, setWeightSaved] = useState<number | null>(null);
 
   useEffect(() => setProfile(saved), [saved]);
   useEffect(() => setGoals(savedGoals), [savedGoals]);
@@ -361,6 +364,24 @@ export function Goals() {
         {error ? <Notice tone="error">{error}</Notice> : null}
       </section>
 
+      <WeightCheckIn
+        weightLog={profile.weightLog ?? []}
+        currentKg={profile.weightKg}
+        targetKg={profile.targetWeightKg}
+        onRecord={(date, kg) => {
+          const log = [...(profile.weightLog ?? []).filter((w) => w.date !== date), { date, kg }]
+            .sort((a, b) => a.date.localeCompare(b.date));
+          // 当前体重 = 按日期最新的一条（补记旧日期不会拉低/抬高当前体重）
+          const latestKg = log[log.length - 1]?.kg ?? profile.weightKg;
+          const updated = { ...profile, weightKg: latestKg, weightLog: log };
+          setProfile(updated);
+          void saveProfile(updated, goals).then(() => {
+            setWeightSaved(Date.now());
+          });
+        }}
+        savedAt={weightSaved}
+      />
+
       <section id="goal-numbers" className="card mt-4 grid gap-4">
         <h2 className="font-semibold">每日目标</h2>
         {applied ? <Notice>{applied}</Notice> : null}
@@ -407,5 +428,243 @@ export function Goals() {
         {saveError ? <Notice tone="error">{saveError}</Notice> : null}
       </section>
     </>
+  );
+}
+
+/** 体重打卡：默认记今天，日历可选过去日期补记（自动同步当前体重）+ 趋势线 + 目标虚线。 */
+function WeightCheckIn({
+  weightLog,
+  currentKg,
+  targetKg,
+  onRecord,
+  savedAt,
+}: {
+  weightLog: WeightEntry[];
+  currentKg: number;
+  targetKg: number;
+  onRecord: (date: string, kg: number) => void;
+  savedAt: number | null;
+}) {
+  const [date, setDate] = useState(dayKey());
+  const [pending, setPending] = useState(0);
+  const today = dayKey();
+  const dateEntry = weightLog.find((w) => w.date === date);
+  const ascending = [...weightLog].sort((a, b) => a.date.localeCompare(b.date));
+  const latest = ascending[ascending.length - 1];
+  const diff = targetKg > 0 && latest ? Math.abs(currentKg - targetKg).toFixed(1) : null;
+
+  return (
+    <section className="card mt-4 grid gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-semibold">体重打卡</h2>
+        {savedAt && !pending ? (
+          <span className="text-sm text-brand-700 dark:text-brand-400">已记录。</span>
+        ) : null}
+      </div>
+      <div className="grid grid-cols-[auto_1fr] items-end gap-3">
+        <div className="grid gap-1.5">
+          <span className="text-[13px] text-gray-400">日期</span>
+          <CalendarButton
+            date={date}
+            max={today}
+            className="h-11 px-4 text-sm"
+            onPick={(v) => {
+              setDate(v);
+              setPending(0);
+            }}
+          />
+        </div>
+        <NumberField
+          label="体重（kg）"
+          placeholder={currentKg > 0 ? String(currentKg) : "65"}
+          unit="kg"
+          value={dateEntry?.kg ?? 0}
+          min={30}
+          max={300}
+          onChange={setPending}
+        />
+      </div>
+      <Button
+        className="w-full"
+        disabled={!pending}
+        onClick={() => {
+          onRecord(date, pending);
+          setPending(0);
+        }}
+      >
+        {date === today ? "记录今日体重" : `补记 ${Number(date.slice(5, 7))}月${Number(date.slice(8, 10))}日 体重`}
+      </Button>
+      <WeightChart log={ascending} target={targetKg} />
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+        {latest ? (
+          <>
+            <span>
+              最新 <b className="num">{latest.kg}</b> kg（{latest.date}）
+            </span>
+            {diff ? (
+              <span className="text-stone-500 dark:text-stone-400">
+                · 距目标 <b className="num">{diff}</b> kg
+              </span>
+            ) : null}
+          </>
+        ) : (
+          <span className="text-xs text-stone-400">
+            还没有体重记录，输入今天的体重开始打卡（同时更新你的当前体重）。
+          </span>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** 体重趋势折线（纯 SVG）：最多画最近 30 个打卡点，设了目标体重时画红色虚线。 */
+/** 体重趋势折线（SVG XY 坐标轴）：Y 轴刻度网格 + X 轴首末日期，最多画最近 30 个打卡点。 */
+
+/** 体重趋势折线（SVG XY 坐标轴）：点可点击查看数值气泡，默认显示最新一点。 */
+function WeightChart({ log, target }: { log: WeightEntry[]; target: number }) {
+  const pts = log.slice(-30);
+  const [active, setActive] = useState<number | null>(null);
+  if (pts.length < 2) return null;
+  // 默认气泡落在最新一点上
+  const cur = active === null || active >= pts.length ? pts.length - 1 : active;
+  const W = 360;
+  const H = 185;
+  const L = 40;
+  const R = 12;
+  const T = 26;
+  const B = 32;
+  const values = [...pts.map((p) => p.kg), ...(target > 0 ? [target] : [])];
+  const min = Math.min(...values);
+  const max = Math.max(...values);
+  const span = Math.max(0.5, max - min);
+  const plotW = W - L - R;
+  const plotH = H - T - B;
+  const x = (i: number) => L + (i * plotW) / (pts.length - 1);
+  const y = (kg: number) => T + (1 - (kg - min) / span) * plotH;
+  const line = pts.map((p, i) => `${x(i)},${y(p.kg)}`).join(" ");
+  const ticks = [max, (min + max) / 2, min].map((v) => v.toFixed(1));
+  const tickKg = [max, (min + max) / 2, min];
+  const fmtDate = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}`;
+  const bubbleX = Math.min(Math.max(x(cur), L + 46), W - R - 46);
+
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="体重趋势图">
+      {/* 横向网格线 + Y 轴刻度（顶/中/底） */}
+      {tickKg.map((kg, i) => (
+        <g key={i}>
+          <line
+            x1={L}
+            x2={W - R}
+            y1={y(kg)}
+            y2={y(kg)}
+            className="stroke-stone-300/60 dark:stroke-stone-600/40"
+            strokeWidth="1"
+          />
+          <text
+            x={L - 7}
+            y={y(kg) + 4.5}
+            textAnchor="end"
+            className="fill-stone-400 text-[12px]"
+          >
+            {ticks[i]}
+          </text>
+        </g>
+      ))}
+      {/* XY 坐标轴 */}
+      <line
+        x1={L}
+        x2={L}
+        y1={T - 10}
+        y2={H - B}
+        className="stroke-stone-400 dark:stroke-stone-500"
+        strokeWidth="1.5"
+      />
+      <line
+        x1={L - 6}
+        x2={W - R}
+        y1={H - B}
+        y2={H - B}
+        className="stroke-stone-400 dark:stroke-stone-500"
+        strokeWidth="1.5"
+      />
+      {/* 目标虚线 */}
+      {target > 0 ? (
+        <line
+          x1={L}
+          x2={W - R}
+          y1={y(target)}
+          y2={y(target)}
+          strokeDasharray="6 4"
+          className="stroke-rose-400"
+          strokeWidth="1.5"
+        />
+      ) : null}
+      {/* 主折线 + 数据点（透明大热区便于点选） */}
+      <polyline
+        points={line}
+        fill="none"
+        className="stroke-brand-600 dark:stroke-brand-400"
+        strokeWidth="2.5"
+        strokeLinejoin="round"
+        strokeLinecap="round"
+      />
+      {pts.map((p, i) => (
+        <g key={p.date}>
+          <circle
+            cx={x(i)}
+            cy={y(p.kg)}
+            r="14"
+            className={`${i === cur ? "fill-brand-600/25" : "fill-transparent"} cursor-pointer`}
+            onClick={() => setActive(i)}
+          />
+          <circle
+            cx={x(i)}
+            cy={y(p.kg)}
+            r={i === cur ? 5 : 3.5}
+            className={`${i === cur ? "fill-white stroke-brand-600 dark:stroke-brand-400" : "fill-brand-600 dark:fill-brand-400"}`}
+            strokeWidth={i === cur ? 2 : 0}
+            pointerEvents="none"
+          />
+        </g>
+      ))}
+      {/* 数值气泡：默认最新一点，点其他点切换 */}
+      <g pointerEvents="none">
+        <rect
+          x={bubbleX - 47}
+          y={y(pts[cur]!.kg) - 30}
+          width={94}
+          height={22}
+          rx={7}
+          className="fill-stone-800 stroke-stone-600/60 dark:fill-stone-700 dark:stroke-white/20"
+          strokeWidth="1"
+        />
+        <text
+          x={bubbleX}
+          y={y(pts[cur]!.kg) - 15}
+          textAnchor="middle"
+          className="fill-white text-[12px] font-medium"
+        >
+          {pts[cur]!.kg.toFixed(1)} kg · {fmtDate(pts[cur]!.date)}
+        </text>
+      </g>
+      {/* X 轴日期：首/末 */}
+      <text x={L} y={H - B + 18} className="fill-stone-400 text-[12px]">
+        {fmtDate(pts[0]?.date ?? "")}
+      </text>
+      <text x={W - R} y={H - B + 18} textAnchor="end" className="fill-stone-400 text-[12px]">
+        {fmtDate(pts[pts.length - 1]?.date ?? "")}
+      </text>
+      {/* 目标值标签（贴虚线上方） */}
+      {target > 0 ? (
+        <text
+          x={W - R}
+          y={y(target) - 6}
+          textAnchor="end"
+          className="fill-rose-400 text-[12px] font-medium"
+        >
+          目标 {target} kg
+        </text>
+      ) : null}
+    </svg>
   );
 }

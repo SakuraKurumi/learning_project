@@ -8,6 +8,7 @@ export function CalendarButton({
   date,
   max,
   onPick,
+  className,
 }: {
   /** 日历打开时定位到的日期（YYYY-MM-DD）。 */
   date: string;
@@ -15,6 +16,8 @@ export function CalendarButton({
   max?: string;
   /** 选完日期的跳转。 */
   onPick: (date: string) => void;
+  /** 附加/覆盖样式（例如体重打卡里需要对齐输入框的加高版）。 */
+  className?: string;
 }) {
   const picker = useRef<HTMLInputElement>(null);
 
@@ -54,7 +57,7 @@ export function CalendarButton({
       <button
         type="button"
         onClick={openCalendar}
-        className="flex items-center gap-1.5 rounded-lg bg-brand-700 px-2.5 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-brand-600 dark:bg-brand-500 dark:text-stone-950 dark:hover:bg-brand-400"
+        className={`flex items-center gap-1.5 rounded-lg bg-brand-700 px-2.5 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-brand-600 dark:bg-brand-500 dark:text-stone-950 dark:hover:bg-brand-400 ${className ?? ""}`}
         aria-label="打开日历选择日期"
         title="选择日期"
       >

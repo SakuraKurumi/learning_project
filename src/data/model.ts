@@ -69,6 +69,12 @@ export const PACES = {
 } as const;
 export type Pace = keyof typeof PACES;
 
+/** 一条体重打卡：日期 + 当时的体重 kg。 */
+export interface WeightEntry {
+  date: string;
+  kg: number;
+}
+
 export interface Profile {
   sex: Sex;
   age: number;
@@ -80,6 +86,8 @@ export interface Profile {
   targetWeightKg: number;
   /** 每周节奏：温和 / 标准 / 较快。 */
   pace: Pace;
+  /** 体重打卡历史（按日期升序），最新一条即当前体重。 */
+  weightLog?: WeightEntry[];
   /** Free text for the AI: training, diet, constraints. */
   notes: string;
 }
@@ -117,6 +125,7 @@ export const DEFAULT_PROFILE: Profile = {
   objective: "maintain",
   targetWeightKg: 0,
   pace: "standard",
+  weightLog: [],
   notes: "",
 };
 
