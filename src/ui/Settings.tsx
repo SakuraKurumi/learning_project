@@ -5,6 +5,7 @@ import { Share } from "@capacitor/share";
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
 import { useEffect, useRef, useState } from "react";
 import { llm } from "../ai/settings";
+import * as tcb from "../cloud/tcb";
 import { voiceLabel, voiceRoute } from "../ai/voice";
 import { dayKey } from "../data/dates";
 import { applySnapshot, exportSnapshot, STORED_FOR_PAGE } from "../data/db";
@@ -343,14 +344,29 @@ export function Settings() {
   );
 }
 
-/** 数据与备份：导出下拉框（CSV 表格 / JSON 完整备份）、恢复、删除本机数据。 */
+/** 数据与备份：导出下拉框（图文/Excel/CSV/JSON 备份）、恢复、删除本机数据。 */
 function DataBackup() {
-  const { entries, resetAll } = useApp();
+  const { entries, resetAll, cloud } = useApp();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
   const [exportKind, setExportKind] = useState("");
+  const [nick, setNick] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
+
+  // 文件名带上当前用户昵称：群里转发导出文件时一眼看出是谁的
+  useEffect(() => {
+    tcb
+      .fetchMe()
+      .then((i) =>
+        setNick((i?.nickname || cloud.user?.username || "").replace(/[\\/:*?"<>|]/g, "").trim()),
+      )
+      .catch(() => {});
+  }, [cloud.user]);
+
+  /** 导出文件名：爱之歌食记<内容>-<昵称>-<日期>.<后缀>（未登录时无昵称段）。 */
+  const fname = (kind: string, ext: string) =>
+    `爱之歌食记${kind}${nick ? "-" + nick : ""}-${dayKey()}.${ext}`;
 
   function download(data: Blob, name: string) {
     const url = URL.createObjectURL(data);
@@ -443,7 +459,7 @@ function DataBackup() {
     await exportOut(
       { text: csv },
       "text/csv;charset=utf-8",
-      `爱之歌食记记录-${dayKey()}.csv`,
+      fname("记录", "csv"),
       "表格已导出，微信里收到后可直接用腾讯文档 / WPS 打开。",
     );
   }
@@ -463,7 +479,7 @@ function DataBackup() {
       await exportOut(
         { base64 },
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        `爱之歌食记记录-${dayKey()}.xlsx`,
+        fname("记录", "xlsx"),
         "Excel 表格已导出。",
       );
     } catch {
@@ -481,7 +497,7 @@ function DataBackup() {
       await exportOut(
         { text: json },
         "application/json",
-        `爱之歌食记备份-${dayKey()}.json`,
+        fname("备份", "json"),
         "备份文件已导出，请保存到手机或电脑的安全位置。",
       );
     } catch {
@@ -551,7 +567,7 @@ ${cards || '<div class="empty">还没有记录</div>'}
       await exportOut(
         { text: html },
         "text/html;charset=utf-8",
-        `爱之歌食记图文报表-${dayKey()}.html`,
+        fname("图文报表", "html"),
         "图文报表已导出：手机/微信里点开即可查看记录和照片。",
       );
     } catch {
