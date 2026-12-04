@@ -352,8 +352,8 @@ function DataBackup() {
   const [exportKind, setExportKind] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
 
-  function download(content: string, type: string, name: string) {
-    const url = URL.createObjectURL(new Blob([content], { type }));
+  function download(data: Blob, name: string) {
+    const url = URL.createObjectURL(data);
     const a = document.createElement("a");
     a.href = url;
     a.download = name;
@@ -365,16 +365,26 @@ function DataBackup() {
    * 导出统一出口：手机 APP 的 WebView 没有下载管理器（a.download 会被静默忽略），
    * 改为「文件写入缓存目录 → 调起系统分享面板」（可发微信/保存到文件）；浏览器保持下载行为。
    * 注意：分享插件的 url 参数只支持 file:/http:，data: 会被拒——必须先落盘再分享文件。
+   * @param text 文本内容（csv/json）；@param base64 二进制内容（xlsx），两者给其一。
    */
-  async function exportOut(content: string, mime: string, name: string, okMsg: string) {
-    if ((window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()) {
+  async function exportOut(
+    data: { text?: string; base64?: string },
+    mime: string,
+    name: string,
+    okMsg: string,
+  ) {
+    const isNative = !!(
+      window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }
+    ).Capacitor?.isNativePlatform?.();
+    if (isNative) {
       setNotice("正在打开系统分享：可发到微信文件传输助手，或保存到手机文件。");
       try {
         const written = await Filesystem.writeFile({
           path: name,
-          data: content,
+          data: data.base64 ?? data.text ?? "",
+          // 二进制内容传 base64（不传 encoding 即按 base64 解码写入）；文本按 UTF-8
+          ...(data.base64 ? {} : { encoding: Encoding.UTF8 }),
           directory: Directory.Cache,
-          encoding: Encoding.UTF8,
           recursive: true,
         });
         await Share.share({ title: name, files: [written.uri], dialogTitle: "导出数据" });
@@ -384,7 +394,12 @@ function DataBackup() {
       }
       return;
     }
-    download(content, mime, name);
+    download(
+      data.base64
+        ? new Blob([Uint8Array.from(atob(data.base64), (c) => c.charCodeAt(0))], { type: mime })
+        : new Blob([data.text ?? ""], { type: mime }),
+      name,
+    );
     setNotice(okMsg);
   }
 
@@ -394,15 +409,15 @@ function DataBackup() {
     return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
   };
 
-  async function exportCsv() {
+  /** 表格行（CSV 与 xlsx 共用）：日期、时间、餐别、菜名、热量、三大营养素、备注。 */
+  function tableRows(): (string | number)[][] {
     const meals: Record<Entry["mealType"], string> = {
       breakfast: "早餐",
       lunch: "午餐",
       dinner: "晚餐",
       snack: "加餐/零食",
     };
-    const head = "日期,时间,餐别,菜名,热量(千卡),蛋白质(g),碳水(g),脂肪(g),备注";
-    const rows = [...entries]
+    return [...entries]
       .sort((a, b) => a.date.localeCompare(b.date) || a.time - b.time)
       .map((e) => {
         const t = entryTotals(e);
@@ -416,13 +431,46 @@ function DataBackup() {
           Math.round(t.carbs),
           Math.round(t.fat),
           e.notes ?? "",
-        ]
-          .map(csvCell)
-          .join(",");
+        ];
       });
-    // \uFEFF BOM：Excel 打开中文不乱码；\r\n 兼容部分表格软件
-    const csv = "\uFEFF" + [head, ...rows].join("\r\n");
-    await exportOut(csv, "text/csv;charset=utf-8", `爱之歌食记记录-${dayKey()}.csv`, "表格已导出，微信里收到后可直接用腾讯文档 / WPS 打开。");
+  }
+
+  async function exportCsv() {
+    const head = "日期,时间,餐别,菜名,热量(千卡),蛋白质(g),碳水(g),脂肪(g),备注";
+    const csv =
+      "\uFEFF" +
+      [head, ...tableRows().map((r) => r.map(csvCell).join(","))].join("\r\n");
+    await exportOut(
+      { text: csv },
+      "text/csv;charset=utf-8",
+      `爱之歌食记记录-${dayKey()}.csv`,
+      "表格已导出，微信里收到后可直接用腾讯文档 / WPS 打开。",
+    );
+  }
+
+  /** 真 Excel 工作簿：手机/微信点开直接进表格，不需要另选打开方式。 */
+  async function exportXlsx() {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const XLSX = await import("xlsx");
+      const head = ["日期", "时间", "餐别", "菜名", "热量(千卡)", "蛋白质(g)", "碳水(g)", "脂肪(g)", "备注"];
+      const sheet = XLSX.utils.aoa_to_sheet([head, ...tableRows()]);
+      sheet["!cols"] = [{ wch: 12 }, { wch: 9 }, { wch: 10 }, { wch: 24 }, { wch: 11 }, { wch: 9 }, { wch: 9 }, { wch: 9 }, { wch: 28 }];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, sheet, "饮食记录");
+      const base64 = XLSX.write(wb, { bookType: "xlsx", type: "base64" });
+      await exportOut(
+        { base64 },
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        `爱之歌食记记录-${dayKey()}.xlsx`,
+        "Excel 表格已导出。",
+      );
+    } catch {
+      setNotice("导出失败，请重试。");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function exportBackup() {
@@ -430,7 +478,82 @@ function DataBackup() {
     setNotice(null);
     try {
       const json = JSON.stringify(await exportSnapshot());
-      await exportOut(json, "application/json", `爱之歌食记备份-${dayKey()}.json`, "备份文件已导出，请保存到手机或电脑的安全位置。");
+      await exportOut(
+        { text: json },
+        "application/json",
+        `爱之歌食记备份-${dayKey()}.json`,
+        "备份文件已导出，请保存到手机或电脑的安全位置。",
+      );
+    } catch {
+      setNotice("导出失败，请重试。");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** 图文报表：单文件 HTML，照片内嵌（data URL），手机/微信点开直接看。 */
+  async function exportHtmlReport() {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const snap = await exportSnapshot();
+      const meals: Record<Entry["mealType"], string> = {
+        breakfast: "早餐",
+        lunch: "午餐",
+        dinner: "晚餐",
+        snack: "加餐/零食",
+      };
+      const esc = (s: string) =>
+        s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+      const sorted = [...snap.entries].sort(
+        (a, b) => b.date.localeCompare(a.date) || b.time - a.time,
+      );
+      const cards = sorted
+        .map((e) => {
+          const kcal = Math.round(e.items.reduce((s, i) => s + i.kcal, 0));
+          const p = Math.round(e.items.reduce((s, i) => s + i.protein, 0));
+          const c = Math.round(e.items.reduce((s, i) => s + i.carbs, 0));
+          const f = Math.round(e.items.reduce((s, i) => s + i.fat, 0));
+          const items = e.items.map((i) => esc(`${i.name} ${i.quantity}`.trim())).join("、");
+          const wd = "周" + "日一二三四五六"[new Date(`${e.date}T12:00:00`).getDay()];
+          return `<div class="card">
+  <div class="head"><span class="title">${esc(e.title)}</span><span class="kcal">${kcal} 千卡</span></div>
+  <div class="meta">${esc(e.date)} ${wd} · ${meals[e.mealType]}${e.notes ? " · 有备注" : ""}</div>
+  ${items ? `<div class="items">${items}</div>` : ""}
+  <div class="macros">蛋白 <b>${p}g</b> · 碳水 <b>${c}g</b> · 脂肪 <b>${f}g</b></div>
+  ${e.notes ? `<div class="notes">${esc(e.notes)}</div>` : ""}
+  ${e.photo ? `<img src="${e.photo}" alt="${esc(e.title)}">` : ""}
+</div>`;
+        })
+        .join("\n");
+      const range = sorted.length
+        ? `${sorted[sorted.length - 1]?.date} ~ ${sorted[0]?.date}`
+        : "暂无记录";
+      const html = `<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>爱之歌·食记 图文报表</title><style>
+body{margin:0;padding:16px;background:#f6f3ec;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#1c1917;}
+.wrap{max-width:640px;margin:0 auto;}
+h1{font-size:20px;margin:0 0 2px;} .sub{color:#78716c;font-size:13px;margin-bottom:16px;}
+.card{background:#fff;border:1px solid #e7e0d2;border-radius:14px;padding:14px;margin-bottom:12px;}
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;}
+.title{font-weight:600;} .kcal{color:#c2410c;font-weight:700;white-space:nowrap;}
+.meta{color:#78716c;font-size:12px;margin-top:2px;} .items{margin-top:6px;font-size:13px;color:#57534e;}
+.macros{color:#78716c;font-size:12px;margin-top:6px;} .macros b{color:#1c1917;}
+.notes{margin-top:8px;font-size:13px;color:#57534e;background:#faf7ef;border-radius:8px;padding:8px;}
+img{width:100%;border-radius:10px;margin-top:10px;display:block;}
+.empty{text-align:center;color:#78716c;padding:40px 0;}
+</style></head><body><div class="wrap">
+<h1>🥣 爱之歌·食记 图文报表</h1>
+<div class="sub">${range} · 共 ${sorted.length} 条记录 · 含照片 ${sorted.filter((e) => e.photo).length} 张 · 由应用导出，此文件可离线查看</div>
+${cards || '<div class="empty">还没有记录</div>'}
+</div></body></html>`;
+      await exportOut(
+        { text: html },
+        "text/html;charset=utf-8",
+        `爱之歌食记图文报表-${dayKey()}.html`,
+        "图文报表已导出：手机/微信里点开即可查看记录和照片。",
+      );
     } catch {
       setNotice("导出失败，请重试。");
     } finally {
@@ -473,6 +596,8 @@ function DataBackup() {
             onChange={(e) => {
               const v = e.target.value;
               setExportKind("");
+              if (v === "html") void exportHtmlReport();
+              if (v === "xlsx") void exportXlsx();
               if (v === "csv") void exportCsv();
               if (v === "json") void exportBackup();
             }}
@@ -480,8 +605,10 @@ function DataBackup() {
             <option value="" disabled>
               导出数据
             </option>
+            <option value="html">图文报表 HTML（含照片）</option>
+            <option value="xlsx">Excel 表格 xlsx</option>
             <option value="csv">记录表格 CSV</option>
-            <option value="json">完整备份 JSON</option>
+            <option value="json">完整备份 JSON（含照片，恢复用）</option>
           </select>
           <Icon
             name="down"
@@ -503,7 +630,7 @@ function DataBackup() {
         />
       </div>
       <p className="text-xs text-stone-500 dark:text-stone-400">
-        CSV 表格只含文字数据，适合日常查看；JSON 备份包含照片和教练对话，用于换手机或找回历史。
+        图文报表=手机直接看记录和照片；Excel/CSV=纯数据表格（不含照片）；JSON 备份=换手机完整恢复（含照片）。
       </p>
       {confirmReset ? (
         <div className="flex flex-wrap gap-2">
