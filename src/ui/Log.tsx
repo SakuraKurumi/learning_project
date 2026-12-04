@@ -1,14 +1,15 @@
 /** Log a meal by text, photo or voice: the AI estimates it, you check it, it is saved. */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { LlmSettings } from "llm-connect";
 import { AiError } from "../ai/call";
 import { preparePhoto } from "../ai/image";
 import { analyzeMeal, type MealInput, type ModelImage } from "../ai/meal";
 import type { MealAnswer } from "../ai/schema";
 import { NO_VOICE, toWav, transcribeVoice, voiceLabel, voiceRoute } from "../ai/voice";
-import { dayKey } from "../data/dates";
+import { dayKey, relativeDay } from "../data/dates";
 import { NOT_STORED } from "../data/db";
-import { type EntrySource, MEAL_TYPES, type MealType, newId } from "../data/model";
+import { type Entry, type EntrySource, MEAL_TYPES, type MealType, newId } from "../data/model";
+import { entryTotals } from "../data/stats";
 import { Button, Icon, type IconName, Notice, PageTitle } from "./kit";
 import { type Draft, MealEditor } from "./MealEditor";
 import { go } from "./router";
@@ -157,7 +158,7 @@ function useRecorder() {
 }
 
 export function Log({ date }: { date?: string | undefined }) {
-  const { settings, saveEntry } = useApp();
+  const { settings, saveEntry, entries } = useApp();
   const st = useLogStore();
   const recorder = useRecorder();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -192,6 +193,36 @@ export function Log({ date }: { date?: string | undefined }) {
     URL.revokeObjectURL(p.url);
     setLog({ extra: store.extra.filter((x) => x !== p) });
   }
+
+  /** 最近吃过：把旧记录的内容带进确认编辑流程，作为今天的新记录（新 ID、当前时间）。 */
+  function relog(e: Entry) {
+    if (draft || text.trim() || photo || extra.length) {
+      if (!window.confirm("当前输入的内容还未保存，再记一次会覆盖它。确定吗？")) return;
+    }
+    if (store.photo) URL.revokeObjectURL(store.photo.url);
+    for (const p of store.extra) URL.revokeObjectURL(p.url);
+    setLog({
+      draft: {
+        title: e.title,
+        mealType: e.mealType,
+        date: day,
+        items: e.items.map((i) => ({ ...i })),
+        notes: e.notes ?? "",
+      },
+      source: "manual",
+      text: "",
+      photo: null,
+      extra: [],
+      error: null,
+      answer: null,
+    });
+  }
+
+  /** 最近 3 条记录（从新到旧），供「再记一次」。 */
+  const recent = useMemo(
+    () => [...entries].sort((a, b) => b.time - a.time).slice(0, 3),
+    [entries],
+  );
 
   /** 移除主图：有附加图时第一张自动升为主图，否则回到空的拍照/相册状态。 */
   function removeMain() {
@@ -603,7 +634,59 @@ export function Log({ date }: { date?: string | undefined }) {
       ) : null}
 
       <p className="mt-6 text-center text-xs text-stone-400">热量估算仅供参考。</p>
+
+      <div className="mt-6">
+        <h2 className="text-sm font-semibold">最近吃过</h2>
+        {recent.length ? (
+          <ul className="card mt-2 grid px-2 py-1">
+            {recent.map((e) => (
+              <li key={e.id} className="flex items-center gap-3 py-2">
+                <RecentThumb photo={e.photo} />
+                <button
+                  type="button"
+                  onClick={() => relog(e)}
+                  className="min-w-0 flex-1 rounded-lg text-left"
+                  title="再记一次"
+                >
+                  <div className="truncate text-sm font-medium">{e.title}</div>
+                  <div className="truncate text-xs text-stone-500 dark:text-stone-400">
+                    {relativeDay(e.date, day)} · {MEAL_TYPE_NAMES[e.mealType]} · 约
+                    {Math.round(entryTotals(e).kcal)}千卡
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => relog(e)}
+                  className="shrink-0 rounded-lg border border-stone-300 px-2.5 py-1 text-xs font-medium text-stone-600 transition hover:border-brand-500 hover:text-brand-700 dark:border-stone-700 dark:text-stone-300 dark:hover:text-brand-400"
+                >
+                  再记一次
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-2 text-xs text-stone-400">记录第一餐后，可以在这里快速再记。</p>
+        )}
+      </div>
     </>
+  );
+}
+
+/** 最近吃过列表的缩略图：主图（Blob→临时 URL）或中性占位图标。 */
+function RecentThumb({ photo }: { photo?: Blob | undefined }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    if (!photo) return;
+    const u = URL.createObjectURL(photo);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [photo]);
+  return url ? (
+    <img src={url} alt="" className="size-11 shrink-0 rounded-lg object-cover" />
+  ) : (
+    <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-stone-100 text-stone-400 dark:bg-stone-800 dark:text-stone-500">
+      <Icon name="image" className="size-5" />
+    </span>
   );
 }
 
