@@ -6,6 +6,7 @@ import * as tcb from "../cloud/tcb";
 import { Coach } from "./Coach";
 import { Day } from "./Day";
 import { Edit } from "./Edit";
+import { EntryDetail } from "./EntryDetail";
 import { Feed } from "./Feed";
 import { Goals } from "./Goals";
 import { Button, Icon, type IconName, Notice, Spinner } from "./kit";
@@ -121,6 +122,8 @@ function View({ route }: { route: Route }) {
       return <Coach ask={route.ask} />;
     case "peers":
       return <Peers uid={route.uid} date={route.date} />;
+    case "entry":
+      return <EntryDetail uid={route.uid} date={route.date} id={route.id} />;
     case "feed":
       return <Feed />;
     case "settings":

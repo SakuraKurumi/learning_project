@@ -9,6 +9,7 @@ export type Route =
   | { name: "goals" }
   | { name: "coach"; ask?: string }
   | { name: "peers"; uid?: string; date?: string }
+  | { name: "entry"; uid: string; date: string; id: string }
   | { name: "feed" }
   | { name: "settings" };
 
@@ -40,6 +41,15 @@ export function parseRoute(hash: string): Route {
         ? { name: "peers", uid, date: d }
         : { name: "peers", uid };
     }
+    case "entry": {
+      const p = new URLSearchParams(query);
+      const uid = p.get("uid");
+      const d = p.get("date");
+      const id = p.get("id");
+      return uid && d && DATE.test(d) && id
+        ? { name: "entry", uid, date: d, id }
+        : { name: "peers" };
+    }
     case "feed":
       return { name: "feed" };
     case "settings":
@@ -67,6 +77,13 @@ export function href(route: Route): string {
       if (route.date) p.set("date", route.date);
       const q = p.toString();
       return q ? `#/peers?${q}` : "#/peers";
+    }
+    case "entry": {
+      const p = new URLSearchParams();
+      p.set("uid", route.uid);
+      p.set("date", route.date);
+      p.set("id", route.id);
+      return `#/entry?${p.toString()}`;
     }
     default:
       return `#/${route.name}`;

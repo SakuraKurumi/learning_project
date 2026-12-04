@@ -30,7 +30,7 @@ function fmtTime(iso: string): string {
   return `${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
-function Avatar({ src, name }: { src: string | null; name: string }) {
+export function Avatar({ src, name }: { src: string | null; name: string }) {
   if (src) return <img src={src} alt="" className="size-10 shrink-0 rounded-full object-cover" />;
   return (
     <span className="grid size-10 shrink-0 place-items-center rounded-full bg-brand-600 text-sm font-bold text-white">
@@ -96,10 +96,12 @@ function PeerHome() {
   );
 }
 
-/** 公开了饮食记录的群友卡片列表。 */
+/** 公开了饮食记录的群友卡片列表（自己排最前并标「我」）。 */
 function PeerList() {
+  const { cloud } = useApp();
   const [peers, setPeers] = useState<tcb.PublicPeer[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const myUid = cloud.user?.uid;
   useEffect(() => {
     let alive = true;
     tcb
@@ -126,24 +128,35 @@ function PeerList() {
     );
 
   const today = dayKey();
+  const self = peers.find((p) => p.uid === myUid);
+  const others = peers.filter((p) => p.uid !== myUid);
+  const selfRow = (p: tcb.PublicPeer, isSelf: boolean) => (
+    <a
+      key={p.uid}
+      href={href({ name: "peers", uid: p.uid, date: today })}
+      className="card flex items-center gap-3 p-4 transition hover:border-brand-400"
+    >
+      <Avatar src={p.avatar} name={p.nickname} />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5">
+          <span className="truncate font-semibold">{p.nickname || "群友"}</span>
+          {isSelf ? (
+            <span className="shrink-0 rounded-full bg-brand-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
+              我
+            </span>
+          ) : null}
+        </div>
+        <div className="text-xs text-stone-500 dark:text-stone-400">
+          最近记录 {fmtTime(p.updatedAt)}
+        </div>
+      </div>
+      <Icon name="right" className="size-4 shrink-0 text-stone-400" />
+    </a>
+  );
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      {peers.map((p) => (
-        <a
-          key={p.uid}
-          href={href({ name: "peers", uid: p.uid, date: today })}
-          className="card flex items-center gap-3 p-4 transition hover:border-brand-400"
-        >
-          <Avatar src={p.avatar} name={p.nickname} />
-          <div className="min-w-0 flex-1">
-            <div className="truncate font-semibold">{p.nickname || "群友"}</div>
-            <div className="text-xs text-stone-500 dark:text-stone-400">
-              最近记录 {fmtTime(p.updatedAt)}
-            </div>
-          </div>
-          <Icon name="right" className="size-4 shrink-0 text-stone-400" />
-        </a>
-      ))}
+      {self ? selfRow(self, true) : null}
+      {others.map((p) => selfRow(p, false))}
     </div>
   );
 }
@@ -228,8 +241,10 @@ function FeedbackList() {
   );
 }
 
-/** 某位群友某天的记录（只读）+ 评价区。 */
+/** 某位群友某天的记录（只读）+ 评价区；看自己的时候可点击条目进编辑页。 */
 function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
+  const { cloud } = useApp();
+  const self = cloud.user?.uid === peerUid;
   const [info, setInfo] = useState<tcb.PublicDay | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -282,8 +297,15 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
           <Icon name="left" />
         </a>
         <Avatar src={info?.avatar ?? null} name={name} />
-        <div className="min-w-0">
-          <h1 className="truncate text-xl font-bold tracking-tight">{name}的记录</h1>
+        <div className="min-w-0 flex items-center gap-2">
+          <h1 className="truncate text-xl font-bold tracking-tight">
+            {self ? "我的记录" : `${name}的记录`}
+          </h1>
+          {self ? (
+            <span className="shrink-0 rounded-full bg-brand-600 px-2 py-0.5 text-[10px] font-bold text-white">
+              我
+            </span>
+          ) : null}
         </div>
       </div>
 
@@ -366,6 +388,17 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
                             {Math.round(t.kcal)}
                             <span className="ml-0.5 text-xs font-normal text-stone-500">千卡</span>
                           </div>
+                          {self ? (
+                            <button
+                              type="button"
+                              onClick={() => go({ name: "edit", id: e.id })}
+                              aria-label={`编辑 ${e.title}`}
+                              title="编辑这条记录"
+                              className="shrink-0 rounded-lg p-1.5 text-stone-400 transition hover:bg-stone-200 hover:text-brand-700 dark:hover:bg-stone-800 dark:hover:text-brand-400"
+                            >
+                              <Icon name="edit" className="size-4" />
+                            </button>
+                          ) : null}
                         </li>
                       );
                     })}
@@ -385,6 +418,7 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
               targetUid={peerUid}
               dateKey={date}
               hasEntries={info.entries.length > 0}
+              selfView={self}
             />
           )}
 
@@ -409,17 +443,20 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
   );
 }
 
-/** 某人某天记录的评价列表（根评论+缩进回复）+ 输入框（可带图片）。 */
-function Comments({
+/** 某人某天记录的评价列表（根评论+缩进回复）+ 输入框（可带图片）；自己的天只读展示。 */
+export function Comments({
   targetUid,
   dateKey,
   hasEntries,
+  selfView,
 }: {
   targetUid: string;
   dateKey: string;
   hasEntries: boolean;
+  selfView?: boolean;
 }) {
   const { cloud } = useApp();
+  const canInteract = !selfView;
   const [items, setItems] = useState<tcb.PublicComment[] | null>(null);
   const [text, setText] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
@@ -607,16 +644,18 @@ function Comments({
           className="mt-1.5 max-h-44 rounded-lg object-cover"
         />
       ) : null}
-      <button
-        type="button"
-        className="mt-1 text-xs text-stone-400 transition hover:text-brand-600"
-        onClick={() => {
-          const rootId = c.parentId ?? c.id;
-          setReplyTo({ rootId, scrollId: c.id, name: c.authorName || "群友", indirect: !!c.parentId });
-        }}
-      >
-        回复
-      </button>
+      {canInteract ? (
+        <button
+          type="button"
+          className="mt-1 text-xs text-stone-400 transition hover:text-brand-600"
+          onClick={() => {
+            const rootId = c.parentId ?? c.id;
+            setReplyTo({ rootId, scrollId: c.id, name: c.authorName || "群友", indirect: !!c.parentId });
+          }}
+        >
+          回复
+        </button>
+      ) : null}
     </div>
   );
 
@@ -679,11 +718,13 @@ function Comments({
       ) : (
         <div className="grid gap-2.5 text-sm text-stone-500 dark:text-stone-400">
           <p>
-            {hasEntries
-              ? "还没有评价。夸夸TA今天吃得不赖，或者提醒一句少吃点零食。"
-              : "TA 这天还没有记录。留言催催 TA，对方会收到提醒。"}
+            {selfView
+              ? "别人给你的评价会显示在这里（自己不能评价自己）。"
+              : hasEntries
+                ? "还没有评价。夸夸TA今天吃得不赖，或者提醒一句少吃点零食。"
+                : "TA 这天还没有记录。留言催催 TA，对方会收到提醒。"}
           </p>
-          {!hasEntries ? (
+          {canInteract && !hasEntries ? (
             <div>
               <Button variant="secondary" icon="send" busy={busy} onClick={() => void nudge()}>
                 催 TA 记录
@@ -695,7 +736,7 @@ function Comments({
       </section>
 
       {/* 非回复状态：输入框吸底在页面底部；回复时就地出现在目标评论下方 */}
-      {!replyTo ? (
+      {canInteract && !replyTo ? (
         <div className="sticky bottom-16 z-10 mt-3 sm:bottom-4">
           <div className="card p-3 shadow-lg ring-1 ring-stone-200 dark:ring-stone-800">
             {composerBody}

@@ -141,21 +141,42 @@ function fmtWeek(date: string): string {
   return `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
 }
 
+/** 动态页筛选状态挂在模块级：切去别的页面再回来不重置（会话内保留，刷新浏览器恢复默认）。 */
+const feedFilter = {
+  uid: null as string | null,
+  date: null as string | null,
+  boardOpen: true,
+};
+
 export function Feed() {
   const { cloud } = useApp();
   const [items, setItems] = useState<tcb.FeedItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   /** 筛选：只看某人 / 只看某天（可组合）；null = 不筛选。 */
-  const [filterUid, setFilterUid] = useState<string | null>(null);
-  const [filterDate, setFilterDate] = useState<string | null>(null);
+  const [filterUid, setFilterUidState] = useState(feedFilter.uid);
+  const [filterDate, setFilterDateState] = useState(feedFilter.date);
   /** 筛选人用的公开名单 + 本周打卡榜。 */
   const [people, setPeople] = useState<tcb.PublicPeer[] | null>(null);
   const [board, setBoard] = useState<tcb.LeaderRow[] | null>(null);
-  const [boardOpen, setBoardOpen] = useState(true);
+  const [boardOpen, setBoardOpenState] = useState(feedFilter.boardOpen);
   const chartRef = useRef<HTMLDivElement>(null);
   const [weekOffset, setWeekOffset] = useState(0);
   const weekStart = mondayOf(weekOffset);
+
+  // 写通到模块级：组件卸载后选择仍在，切页回来即恢复
+  const setFilterUid = (v: string | null) => {
+    feedFilter.uid = v;
+    setFilterUidState(v);
+  };
+  const setFilterDate = (v: string | null) => {
+    feedFilter.date = v;
+    setFilterDateState(v);
+  };
+  const setBoardOpen = (v: boolean) => {
+    feedFilter.boardOpen = v;
+    setBoardOpenState(v);
+  };
 
   const today = dayKey();
 
@@ -435,7 +456,9 @@ export function Feed() {
             <li key={f.entryId + f.time}>
               <button
                 type="button"
-                onClick={() => go({ name: "peers", uid: f.uid, date: f.dateKey })}
+                onClick={() =>
+                  go({ name: "entry", uid: f.uid, date: f.dateKey, id: f.entryId })
+                }
                 className="card grid w-full gap-2 p-4 text-left transition-colors duration-150 hover:border-stone-300 dark:hover:border-white/25"
               >
                 <div className="flex items-center gap-2.5">
@@ -490,7 +513,7 @@ export function Feed() {
                     </div>
                   );
                 })()}
-                <div className="text-right text-xs text-stone-400">查看完整记录 →</div>
+                <div className="text-right text-xs text-stone-400">详情与评价 →</div>
               </button>
             </li>
           ))}
