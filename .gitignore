@@ -14,3 +14,4 @@ progress-server.log
 android-init.log
 android-update.log
 android-build.log
+capacitor-app/
