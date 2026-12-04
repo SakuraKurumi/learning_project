@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { addDays, dayKey, formatDay, parseDay, weekStart } from "../data/dates";
 import { streak, weekSummary } from "../data/stats";
 import { Button, Icon, MacroLine, PageTitle } from "./kit";
+import { CalendarButton } from "./DateNav";
 import { go, href } from "./router";
 import { useApp } from "./state";
 
@@ -93,6 +94,11 @@ export function Week({ date }: { date?: string | undefined }) {
     <>
       <PageTitle title={thisWeek ? "本周" : "周统计"} subtitle={range}>
         <div className="flex items-center gap-1">
+          <CalendarButton
+            date={start}
+            max={today}
+            onPick={(v) => (location.hash = href({ name: "week", date: v }))}
+          />
           <a
             className="rounded-lg p-2 hover:bg-stone-200 dark:hover:bg-stone-800"
             href={href({ name: "week", date: addDays(start, -7) })}

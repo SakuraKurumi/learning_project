@@ -3,15 +3,18 @@ import { useRef } from "react";
 import { addDays, relativeDay } from "../data/dates";
 import { Icon } from "./kit";
 
-export function DateNav({
+/** 共享：品牌色日历按钮 + 隐藏 date input（点开原生日历，选完回调 onPick）。 */
+export function CalendarButton({
   date,
-  today,
-  hrefFor,
+  max,
+  onPick,
 }: {
+  /** 日历打开时定位到的日期（YYYY-MM-DD）。 */
   date: string;
-  today: string;
-  /** 给定某个日期，返回跳转链接。 */
-  hrefFor: (date: string) => string;
+  /** 允许选择的最晚日期，通常传今天。 */
+  max?: string;
+  /** 选完日期的跳转。 */
+  onPick: (date: string) => void;
 }) {
   const picker = useRef<HTMLInputElement>(null);
 
@@ -26,6 +29,45 @@ export function DateNav({
     }
   }
 
+  return (
+    <>
+      <input
+        ref={picker}
+        type="date"
+        value={date}
+        max={max}
+        onChange={(e) => {
+          const v = e.target.value;
+          if (v) onPick(v);
+        }}
+        className="absolute size-px opacity-0"
+        tabIndex={-1}
+        aria-hidden="true"
+      />
+      <button
+        type="button"
+        onClick={openCalendar}
+        className="flex items-center gap-1.5 rounded-lg bg-brand-700 px-2.5 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-brand-600 dark:bg-brand-500 dark:text-stone-950 dark:hover:bg-brand-400"
+        aria-label="打开日历选择日期"
+        title="选择日期"
+      >
+        <Icon name="calendar" className="size-4" />
+        日历
+      </button>
+    </>
+  );
+}
+
+export function DateNav({
+  date,
+  today,
+  hrefFor,
+}: {
+  date: string;
+  today: string;
+  /** 给定某个日期，返回跳转链接。 */
+  hrefFor: (date: string) => string;
+}) {
   return (
     <div className="flex items-center justify-between">
       <div className="flex items-center gap-0.5">
@@ -52,29 +94,7 @@ export function DateNav({
             回到今天
           </a>
         ) : null}
-        <input
-          ref={picker}
-          type="date"
-          value={date}
-          max={today}
-          onChange={(e) => {
-            const v = e.target.value;
-            if (v) location.hash = hrefFor(v);
-          }}
-          className="absolute size-px opacity-0"
-          tabIndex={-1}
-          aria-hidden="true"
-        />
-        <button
-          type="button"
-          onClick={openCalendar}
-          className="flex items-center gap-1.5 rounded-lg bg-brand-700 px-2.5 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-brand-600 dark:bg-brand-500 dark:text-stone-950 dark:hover:bg-brand-400"
-          aria-label="打开日历选择日期"
-          title="选择日期"
-        >
-          <Icon name="calendar" className="size-4" />
-          日历
-        </button>
+        <CalendarButton date={date} max={today} onPick={(v) => (location.hash = hrefFor(v))} />
       </div>
     </div>
   );
