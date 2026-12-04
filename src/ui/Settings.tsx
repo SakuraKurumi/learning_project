@@ -532,13 +532,14 @@ function DataBackup() {
           const f = Math.round(e.items.reduce((s, i) => s + i.fat, 0));
           const items = e.items.map((i) => esc(`${i.name} ${i.quantity}`.trim())).join("、");
           const wd = "周" + "日一二三四五六"[new Date(`${e.date}T12:00:00`).getDay()];
+          const photos = [e.photo, ...(e.photos ?? [])].filter(Boolean);
           return `<div class="card">
   <div class="head"><span class="title">${esc(e.title)}</span><span class="kcal">${kcal} 千卡</span></div>
   <div class="meta">${esc(e.date)} ${wd} · ${meals[e.mealType]}${e.notes ? " · 有备注" : ""}</div>
   ${items ? `<div class="items">${items}</div>` : ""}
   <div class="macros">蛋白 <b>${p}g</b> · 碳水 <b>${c}g</b> · 脂肪 <b>${f}g</b></div>
   ${e.notes ? `<div class="notes">${esc(e.notes)}</div>` : ""}
-  ${e.photo ? `<img src="${e.photo}" alt="${esc(e.title)}">` : ""}
+  ${photos.map((u) => `<img src="${u}" alt="${esc(e.title)}">`).join("\n  ")}
 </div>`;
         })
         .join("\n");
@@ -561,7 +562,7 @@ img{width:100%;border-radius:10px;margin-top:10px;display:block;}
 .empty{text-align:center;color:#78716c;padding:40px 0;}
 </style></head><body><div class="wrap">
 <h1>🥣 爱之歌·食记 图文报表</h1>
-<div class="sub">${range} · 共 ${sorted.length} 条记录 · 含照片 ${sorted.filter((e) => e.photo).length} 张 · 由应用导出，此文件可离线查看</div>
+<div class="sub">${range} · 共 ${sorted.length} 条记录 · 含照片 ${sorted.reduce((n, e) => n + 1 * (e.photo ? 1 : 0) + (e.photos?.length ?? 0), 0)} 张 · 由应用导出，此文件可离线查看</div>
 ${cards || '<div class="empty">还没有记录</div>'}
 </div></body></html>`;
       await exportOut(

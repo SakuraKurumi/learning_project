@@ -158,7 +158,11 @@ export async function exportSnapshot(): Promise<Snapshot> {
     d.get("meta", "chat-cleared"),
   ]);
   const synced: SyncedEntry[] = await Promise.all(
-    entries.map(async ({ photo, ...e }) => (photo ? { ...e, photo: await photoToUrl(photo) } : e)),
+    entries.map(async ({ photo, photos, ...e }) => ({
+      ...e,
+      ...(photo ? { photo: await photoToUrl(photo) } : {}),
+      ...(photos?.length ? { photos: await Promise.all(photos.map((p) => photoToUrl(p))) } : {}),
+    })),
   );
   return {
     app: "calorie-ai-tracker",
@@ -185,9 +189,18 @@ export async function applySnapshot(snapshot: Snapshot): Promise<Snapshot> {
   const chat = tx.objectStore("chat");
   const deleted = tx.objectStore("deleted");
   const writes: Promise<unknown>[] = [entries.clear(), chat.clear(), deleted.clear()];
-  for (const { photo, ...e } of result.entries) {
+  for (const { photo, photos, ...e } of result.entries) {
     const blob = photo ? urlToPhoto(photo) : undefined;
-    writes.push(entries.put(blob ? { ...e, photo: blob } : e));
+    const blobs = photos
+      ?.map(urlToPhoto)
+      .filter((b): b is Blob => b !== undefined);
+    writes.push(
+      entries.put({
+        ...e,
+        ...(blob ? { photo: blob } : {}),
+        ...(blobs?.length ? { photos: blobs } : {}),
+      }),
+    );
   }
   for (const m of result.chat) writes.push(chat.put(m));
   for (const [id, time] of Object.entries(result.deleted)) writes.push(deleted.put(time, id));

@@ -36,6 +36,8 @@ export interface Entry {
   notes?: string;
   /** A small JPEG of the photo, when there was one. */
   photo?: Blob;
+  /** 附加照片（第 2 张起）：一桌菜拍不下时用；主图走 photo，AI 只识别主图。 */
+  photos?: Blob[];
   /** Epoch ms of the last edit, so the latest one wins when syncing. */
   updated?: number;
 }

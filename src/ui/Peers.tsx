@@ -334,11 +334,18 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
                       return (
                         <li key={e.id} className="flex items-center gap-3 py-3">
                           {typeof e.photo === "string" ? (
-                            <img
-                              src={e.photo}
-                              alt=""
-                              className="size-12 shrink-0 rounded-lg object-cover"
-                            />
+                            <div className="relative shrink-0">
+                              <img
+                                src={e.photo}
+                                alt=""
+                                className="size-12 rounded-lg object-cover"
+                              />
+                              {e.photos?.length ? (
+                                <span className="absolute -bottom-1 -right-1 rounded-full bg-stone-900/75 px-1.5 text-[10px] leading-4 text-white">
+                                  +{e.photos.length}
+                                </span>
+                              ) : null}
+                            </div>
                           ) : null}
                           <div className="min-w-0 flex-1">
                             <div className="truncate font-medium">{e.title}</div>

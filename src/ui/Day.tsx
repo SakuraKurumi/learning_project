@@ -14,21 +14,30 @@ import { useApp } from "./state";
 
 const MEAL_LABELS = { breakfast: "早餐", lunch: "午餐", dinner: "晚餐", snack: "加餐/零食" };
 
-function Thumb({ photo }: { photo: Blob }) {
+function Thumb({ photo, extra }: { photo: Blob; extra?: number | undefined }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     const u = URL.createObjectURL(photo);
     setUrl(u);
     return () => URL.revokeObjectURL(u);
   }, [photo]);
-  return url ? <img src={url} alt="" className="size-12 shrink-0 rounded-lg object-cover" /> : null;
+  return url ? (
+    <div className="relative shrink-0">
+      <img src={url} alt="" className="size-12 rounded-lg object-cover" />
+      {extra ? (
+        <span className="absolute -bottom-1 -right-1 rounded-full bg-stone-900/75 px-1.5 text-[10px] leading-4 text-white">
+          +{extra}
+        </span>
+      ) : null}
+    </div>
+  ) : null;
 }
 
 function MealRow({ entry, onDelete }: { entry: Entry; onDelete: () => void }) {
   const t = entryTotals(entry);
   return (
     <li className="flex items-center gap-3 py-3">
-      {entry.photo ? <Thumb photo={entry.photo} /> : null}
+      {entry.photo ? <Thumb photo={entry.photo} extra={entry.photos?.length} /> : null}
       <a
         href={href({ name: "edit", id: entry.id })}
         className="min-w-0 flex-1 rounded-lg focus-visible:outline-2 focus-visible:outline-brand-500"

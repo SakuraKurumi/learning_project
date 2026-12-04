@@ -6,8 +6,12 @@
  */
 import type { ChatMessage, Entry, Goals, Profile } from "./model";
 
-/** A meal as stored in the snapshot: its photo as a data: URL. */
-export type SyncedEntry = Omit<Entry, "photo"> & { photo?: string };
+/** A meal as stored in the snapshot: its photos as data: URLs. */
+export type SyncedEntry = Omit<Entry, "photo" | "photos"> & {
+  photo?: string;
+  /** 附加照片，与 Entry.photos 一一对应。 */
+  photos?: string[];
+};
 
 export interface Snapshot {
   app: "calorie-ai-tracker";

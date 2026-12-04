@@ -40,6 +40,8 @@ interface LogState {
   text: string;
   mealType: MealType | "auto";
   photo: LogPhoto | null;
+  /** 附加照片（第 2 张起）：只做记录，不发给 AI。 */
+  extra: LogPhoto[];
   busy: string | null;
   error: string | null;
   answer: MealAnswer | null;
@@ -47,11 +49,15 @@ interface LogState {
   source: EntrySource;
 }
 
+/** 主图 1 张 + 附加 8 张。 */
+const MAX_PHOTOS = 9;
+
 let store: LogState = {
   mode: "text",
   text: "",
   mealType: "auto",
   photo: null,
+  extra: [],
   busy: null,
   error: null,
   answer: null,
@@ -160,18 +166,31 @@ export function Log({ date }: { date?: string | undefined }) {
   // 未来日期兜底：正常界面不会走到这里，防止 URL 强行传入
   const future = day > dayKey();
 
-  const { mode, text, mealType, photo, busy, error, answer, draft, source } = st;
+  const { mode, text, mealType, photo, extra, busy, error, answer, draft, source } = st;
 
   async function pickPhoto(file: File | undefined) {
     if (!file) return;
     setLog({ error: null });
     try {
       const p = await preparePhoto(file);
-      if (store.photo) URL.revokeObjectURL(store.photo.url);
-      setLog({ photo: { ...p, url: URL.createObjectURL(p.thumbnail) } });
+      // 没有主图先补主图；有主图则进附加图（上限见 MAX_PHOTOS）
+      if (!store.photo) {
+        setLog({ photo: { ...p, url: URL.createObjectURL(p.thumbnail) } });
+        return;
+      }
+      if (store.extra.length >= MAX_PHOTOS - 1) {
+        setLog({ error: `照片已达上限：主图 1 张 + 附加 ${MAX_PHOTOS - 1} 张。` });
+        return;
+      }
+      setLog({ extra: [...store.extra, { ...p, url: URL.createObjectURL(p.thumbnail) }] });
     } catch {
       setLog({ error: "无法读取该图片，请尝试 JPEG 或 PNG 格式。" });
     }
+  }
+
+  function removeExtra(p: LogPhoto) {
+    URL.revokeObjectURL(p.url);
+    setLog({ extra: store.extra.filter((x) => x !== p) });
   }
 
   async function toggleVoice() {
@@ -225,6 +244,7 @@ export function Log({ date }: { date?: string | undefined }) {
       ...(d.confidence ? { confidence: d.confidence } : {}),
       ...(d.notes ? { notes: d.notes } : {}),
       ...(source === "photo" && photo ? { photo: photo.thumbnail } : {}),
+      ...(source === "photo" && extra.length ? { photos: extra.map((p) => p.thumbnail) } : {}),
     }).then(
       () => true,
       () => false,
@@ -234,12 +254,14 @@ export function Log({ date }: { date?: string | undefined }) {
       return;
     }
     if (store.photo) URL.revokeObjectURL(store.photo.url);
+    for (const p of store.extra) URL.revokeObjectURL(p.url);
     setLog({
       draft: null,
       answer: null,
       busy: null,
       error: null,
       photo: null,
+      extra: [],
       text: "",
       source: "text",
     });
@@ -428,14 +450,49 @@ export function Log({ date }: { date?: string | undefined }) {
                 onChange={(e) => void pickPhoto(e.target.files?.[0])}
               />
               {photo ? (
-                <button
-                  type="button"
-                  onClick={() => fileInput.current?.click()}
-                  className="overflow-hidden rounded-xl"
-                  aria-label="更换照片"
-                >
-                  <img src={photo.url} alt="你的餐食" className="max-h-72 w-full object-cover" />
-                </button>
+                <>
+                  <button
+                    type="button"
+                    onClick={() => fileInput.current?.click()}
+                    className="overflow-hidden rounded-xl"
+                    aria-label="更换照片"
+                  >
+                    <img src={photo.url} alt="你的餐食" className="max-h-72 w-full object-cover" />
+                  </button>
+                  {extra.length ? (
+                    <div className="grid grid-cols-4 gap-2">
+                      {extra.map((p) => (
+                        <div key={p.url} className="relative">
+                          <img
+                            src={p.url}
+                            alt="附加照片"
+                            className="aspect-square w-full rounded-lg object-cover"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => removeExtra(p)}
+                            className="absolute -top-1.5 -right-1.5 grid size-6 place-items-center rounded-full bg-stone-900/80 text-xs text-white"
+                            aria-label="删除这张照片"
+                          >
+                            ×
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+                  {extra.length < MAX_PHOTOS - 1 ? (
+                    <button
+                      type="button"
+                      onClick={() => fileInput.current?.click()}
+                      className="rounded-xl border-2 border-dashed border-stone-300 py-2 text-sm font-medium text-stone-500 transition hover:border-brand-500 hover:text-brand-700 dark:border-stone-700"
+                    >
+                      ＋ 再添加一张（已加 {extra.length}/{MAX_PHOTOS - 1} 张）
+                    </button>
+                  ) : null}
+                  <p className="text-[11px] leading-relaxed text-stone-400">
+                    第一张给 AI 识别热量；一桌菜拍不下就点上面多拍几张（最多 8 张附加）。
+                  </p>
+                </>
               ) : (
                 <div className="grid grid-cols-2 gap-2">
                   <button
