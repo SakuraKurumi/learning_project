@@ -2,6 +2,7 @@
 import { ENDPOINT_PRESETS, RESPONSE_LANGUAGES } from "llm-connect";
 import { useLlmSettings } from "llm-connect/react";
 import { Share } from "@capacitor/share";
+import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
 import { useEffect, useRef, useState } from "react";
 import { llm } from "../ai/settings";
 import { voiceLabel, voiceRoute } from "../ai/voice";
@@ -362,20 +363,24 @@ function DataBackup() {
 
   /**
    * 导出统一出口：手机 APP 的 WebView 没有下载管理器（a.download 会被静默忽略），
-   * 改为调起系统分享面板（可发微信/保存到文件）；浏览器保持下载行为。
+   * 改为「文件写入缓存目录 → 调起系统分享面板」（可发微信/保存到文件）；浏览器保持下载行为。
+   * 注意：分享插件的 url 参数只支持 file:/http:，data: 会被拒——必须先落盘再分享文件。
    */
   async function exportOut(content: string, mime: string, name: string, okMsg: string) {
     if ((window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor?.isNativePlatform?.()) {
-      setNotice("已打开系统分享：可发到微信文件传输助手，或保存到手机文件。");
+      setNotice("正在打开系统分享：可发到微信文件传输助手，或保存到手机文件。");
       try {
-        await Share.share({
-          title: name,
-          // data URL（base64）：安卓端分享插件会落成临时文件后分享
-          url: `data:${mime};base64,${btoa(unescape(encodeURIComponent(content)))}`,
-          dialogTitle: "导出数据",
+        const written = await Filesystem.writeFile({
+          path: name,
+          data: content,
+          directory: Directory.Cache,
+          encoding: Encoding.UTF8,
+          recursive: true,
         });
-      } catch {
-        setNotice("分享未完成。可改用「从备份文件恢复」前的浏览器方式：用手机浏览器打开网址登录后导出。");
+        await Share.share({ title: name, files: [written.uri], dialogTitle: "导出数据" });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        setNotice(/cancel/i.test(msg) ? "已取消分享。" : `分享失败：${msg}`);
       }
       return;
     }
