@@ -186,10 +186,10 @@ export function App() {
         <div className="mx-auto flex h-14 max-w-3xl items-center gap-4 px-4">
           <a
             href={href({ name: "day" })}
-            className="flex items-center gap-2 font-bold tracking-tight"
+            className="flex items-center gap-2 font-bold whitespace-nowrap tracking-tight"
           >
             <img src="./icon.svg" alt="爱之歌·食记" className="size-7 rounded-lg" />
-            <span>爱之歌·食记</span>
+            <span className="whitespace-nowrap">爱之歌·食记</span>
           </a>
           <nav className="hidden flex-1 items-center gap-1 sm:flex" aria-label="Main">
             {nav.map((n) => (

@@ -326,7 +326,11 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
         <>
           <section className="card flex items-center justify-between gap-3 px-4 py-3">
             <span className="text-sm font-medium">
-              {info.entries.length > 0 ? "这一天的饮食" : "这一天没有饮食记录"}
+              {info.entries.length > 0
+                ? "这一天的饮食"
+                : date > today
+                  ? "这天还没到"
+                  : "这一天没有饮食记录"}
             </span>
             <MacroLine n={totals} />
           </section>
@@ -376,7 +380,18 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
             })}
           </section>
 
-          <Comments targetUid={peerUid} dateKey={date} />
+          {date > today ? (
+            <section className="card mt-4 grid gap-1 p-4 text-center text-sm text-stone-500 dark:text-stone-400">
+              <p>这天还没到。</p>
+              <p>到时候再来看看 TA 吃了什么、留言监督。</p>
+            </section>
+          ) : (
+            <Comments
+              targetUid={peerUid}
+              dateKey={date}
+              hasEntries={info.entries.length > 0}
+            />
+          )}
         </>
       )}
     </>
@@ -384,7 +399,15 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
 }
 
 /** 某人某天记录的评价列表（根评论+缩进回复）+ 输入框（可带图片）。 */
-function Comments({ targetUid, dateKey }: { targetUid: string; dateKey: string }) {
+function Comments({
+  targetUid,
+  dateKey,
+  hasEntries,
+}: {
+  targetUid: string;
+  dateKey: string;
+  hasEntries: boolean;
+}) {
   const { cloud } = useApp();
   const [items, setItems] = useState<tcb.PublicComment[] | null>(null);
   const [text, setText] = useState("");
@@ -433,8 +456,7 @@ function Comments({ targetUid, dateKey }: { targetUid: string; dateKey: string }
       ?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [replyTo]);
 
-  async function send() {
-    const body = text.trim();
+  async function post(body: string) {
     if (!body || busy) return;
     setBusy(true);
     setError(null);
@@ -451,7 +473,8 @@ function Comments({ targetUid, dateKey }: { targetUid: string; dateKey: string }
       await tcb.addComment(targetUid, dateKey, body2, authorName, {
         parentId: replyTo?.rootId ?? null,
         photo,
-      });      setText("");
+      });
+      setText("");
       setPhoto(null);
       setReplyTo(null);
       setItems(await tcb.fetchComments(targetUid, dateKey));
@@ -460,6 +483,18 @@ function Comments({ targetUid, dateKey }: { targetUid: string; dateKey: string }
     } finally {
       setBusy(false);
     }
+  }
+
+  async function send() {
+    const body = text.trim();
+    if (!body || busy) return;
+    await post(body);
+  }
+
+  /** 一键催记录：发送预置提醒，对方会收到通知。 */
+  async function nudge() {
+    if (busy) return;
+    await post("今天吃了什么？记得来记录一下哦！");
   }
 
   async function pickPhoto(file: File | undefined) {
@@ -500,7 +535,9 @@ function Comments({ targetUid, dateKey }: { targetUid: string; dateKey: string }
       ) : null}
       <textarea
         className="input min-h-16 w-full resize-none py-2"
-        placeholder={replyTo ? `回复 ${replyTo.name}…` : "写一句评价，会提醒对方来看"}
+        placeholder={
+          replyTo ? `回复 ${replyTo.name}…` : hasEntries ? "写一句评价，会提醒对方来看" : "提醒 TA 记一下今天吃了什么…"
+        }
         value={text}
         maxLength={200}
         rows={2}
@@ -628,11 +665,22 @@ function Comments({ targetUid, dateKey }: { targetUid: string; dateKey: string }
               </li>
             ))}
           </ul>
-        ) : (
-          <p className="text-sm text-stone-500 dark:text-stone-400">
-            还没有评价。夸夸TA今天吃得不赖，或者提醒一句少吃点零食。
+      ) : (
+        <div className="grid gap-2.5 text-sm text-stone-500 dark:text-stone-400">
+          <p>
+            {hasEntries
+              ? "还没有评价。夸夸TA今天吃得不赖，或者提醒一句少吃点零食。"
+              : "TA 这天还没有记录。留言催催 TA，对方会收到提醒。"}
           </p>
-        )}
+          {!hasEntries ? (
+            <div>
+              <Button variant="secondary" icon="send" busy={busy} onClick={() => void nudge()}>
+                催 TA 记录
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      )}
       </section>
 
       {/* 非回复状态：输入框吸底在页面底部；回复时就地出现在目标评论下方 */}
