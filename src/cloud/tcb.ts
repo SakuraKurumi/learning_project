@@ -523,11 +523,19 @@ export interface FeedItem {
   dateKey: string;
 }
 
-/** 所有公开用户最近 N 天的记录（新→旧，最多 60 条）。 */
-export async function getPublicFeed(days = 30): Promise<FeedItem[]> {
+/** 公开用户最近 N 天的记录（新→旧，最多 60 条）；可按人（uid）和/或精确日期过滤，选日期可查任意历史。 */
+export async function getPublicFeed(
+  days = 30,
+  uid?: string,
+  date?: string,
+): Promise<FeedItem[]> {
   const res = await authedFetch(`/v1/rdb/rest/rpc/get_public_feed`, {
     method: "POST",
-    body: JSON.stringify({ p_days: days }),
+    body: JSON.stringify({
+      p_days: days,
+      ...(uid ? { p_uid: uid } : {}),
+      ...(date ? { p_date: date } : {}),
+    }),
   });
   if (!res.ok) throw new Error(`动态加载失败（HTTP ${res.status}）`);
   const rows = (await res.json()) as Array<Record<string, unknown>>;
