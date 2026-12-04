@@ -233,6 +233,7 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
   const [info, setInfo] = useState<tcb.PublicDay | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<string | null>(null);
   const today = dayKey();
 
   useEffect(() => {
@@ -333,18 +334,25 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
                       const t = entryTotals(e);
                       return (
                         <li key={e.id} className="flex items-center gap-3 py-3">
-                          {typeof e.photo === "string" ? (
-                            <div className="relative shrink-0">
-                              <img
-                                src={e.photo}
-                                alt=""
-                                className="size-12 rounded-lg object-cover"
-                              />
-                              {e.photos?.length ? (
-                                <span className="absolute -bottom-1 -right-1 rounded-full bg-stone-900/75 px-1.5 text-[10px] leading-4 text-white">
-                                  +{e.photos.length}
-                                </span>
-                              ) : null}
+                          {typeof e.photo === "string" || e.photos?.length ? (
+                            <div className="flex w-[104px] shrink-0 flex-wrap gap-1.5">
+                              {typeof e.photo === "string" && (
+                                <img
+                                  src={e.photo}
+                                  alt=""
+                                  className="size-11 cursor-zoom-in rounded-lg object-cover"
+                                  onClick={() => setViewing(e.photo as string)}
+                                />
+                              )}
+                              {(e.photos ?? []).map((p, i) => (
+                                <img
+                                  key={i}
+                                  src={p}
+                                  alt=""
+                                  className="size-11 cursor-zoom-in rounded-lg object-cover"
+                                  onClick={() => setViewing(p)}
+                                />
+                              ))}
                             </div>
                           ) : null}
                           <div className="min-w-0 flex-1">
@@ -379,6 +387,22 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
               hasEntries={info.entries.length > 0}
             />
           )}
+
+          {viewing ? (
+            <div
+              role="button"
+              tabIndex={0}
+              className="fixed inset-0 z-50 grid cursor-zoom-out place-items-center bg-stone-950/90 p-4"
+              onClick={() => setViewing(null)}
+              onKeyDown={(e) => e.key === "Escape" && setViewing(null)}
+            >
+              <img
+                src={viewing}
+                alt="查看大图"
+                className="max-h-full max-w-full rounded-xl object-contain"
+              />
+            </div>
+          ) : null}
         </>
       )}
     </>

@@ -516,6 +516,8 @@ export interface FeedItem {
   mealType: string;
   time: number;
   photo: string | null;
+  /** 附加照片（第 2 张起），动态流以小图展示在主图下方。 */
+  photos: string[];
   notes: string;
   itemNames: string[];
   dateKey: string;
@@ -538,6 +540,7 @@ export async function getPublicFeed(days = 30): Promise<FeedItem[]> {
     mealType: (r.meal_type as string) ?? "snack",
     time: Number(r.entry_time ?? 0),
     photo: (r.photo as string) ?? null,
+    photos: Array.isArray(r.photos) ? (r.photos as string[]) : [],
     notes: (r.notes as string) ?? "",
     itemNames: Array.isArray(r.items)
       ? (r.items as Array<{ name?: string }>).map((i) => i?.name ?? "").filter(Boolean)

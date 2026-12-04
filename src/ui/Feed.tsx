@@ -136,6 +136,19 @@ export function Feed() {
                     className="max-h-44 w-full rounded-lg object-cover"
                   />
                 ) : null}
+                {f.photos.length ? (
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {f.photos.map((p, i) => (
+                      <img
+                        key={i}
+                        src={p}
+                        alt=""
+                        loading="lazy"
+                        className="aspect-square w-full rounded-md object-cover"
+                      />
+                    ))}
+                  </div>
+                ) : null}
                 <div className="text-right text-xs text-stone-400">查看完整记录 →</div>
               </button>
             </li>
