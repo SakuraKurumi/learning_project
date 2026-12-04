@@ -1,10 +1,11 @@
 /** One day: the calorie ring, macros, and the meals logged. */
 import { useEffect, useMemo, useState } from "react";
-import { addDays, dayKey, relativeDay } from "../data/dates";
+import { dayKey } from "../data/dates";
 import { type Entry, MEAL_TYPES } from "../data/model";
 import { dayTotals, entryTotals } from "../data/stats";
 import { getStoredAvatar, onAvatarChange } from "../cloud/avatar";
 import * as tcb from "../cloud/tcb";
+import { DateNav } from "./DateNav";
 import { Button, Icon, MacroBars, MacroLine, Ring } from "./kit";
 import { ProfileModal } from "./ProfileModal";
 import { useLogStore } from "./Log";
@@ -109,34 +110,8 @@ export function Day({ date }: { date?: string | undefined }) {
         )}
       </div>
 
-      {/* 紧凑日期切换行 */}
-      <div className="mb-4 flex items-center justify-between">
-        <div className="flex items-center gap-0.5">
-          <a
-            className="rounded-lg p-1.5 hover:bg-stone-200 dark:hover:bg-stone-800"
-            href={href({ name: "day", date: addDays(day, -1) })}
-            aria-label="前一天"
-          >
-            <Icon name="left" />
-          </a>
-          <span className="min-w-20 text-center text-sm font-semibold">
-            {relativeDay(day, today)}
-          </span>
-          <a
-            className={`rounded-lg p-1.5 hover:bg-stone-200 dark:hover:bg-stone-800 ${day >= today ? "pointer-events-none opacity-30" : ""}`}
-            href={href({ name: "day", date: addDays(day, 1) })}
-            aria-label="后一天"
-            aria-disabled={day >= today}
-          >
-            <Icon name="right" />
-          </a>
-        </div>
-        {day !== today ? (
-          <a className="chip" href={href({ name: "day" })}>
-            回到今天
-          </a>
-        ) : null}
-      </div>
+      {/* 紧凑日期切换行：箭头 + 回到今天 + 日历选择 */}
+      <DateNav date={day} today={today} hrefFor={(d) => href({ name: "day", date: d })} />
 
       <section className="card flex flex-col items-center gap-6 sm:flex-row sm:gap-8">
         <Ring value={totals.kcal} goal={goals.kcal} />

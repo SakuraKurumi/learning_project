@@ -2,10 +2,11 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { fileToPhotoDataUrl } from "../cloud/avatar";
 import * as tcb from "../cloud/tcb";
-import { addDays, dayKey, relativeDay } from "../data/dates";
+import { dayKey, relativeDay } from "../data/dates";
 import { MEAL_TYPES } from "../data/model";
 import { entryTotals } from "../data/stats";
 import { Button, Icon, MacroLine, Notice, Spinner } from "./kit";
+import { DateNav } from "./DateNav";
 import { href, go } from "./router";
 import { useApp } from "./state";
 
@@ -284,33 +285,11 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
         </div>
       </div>
 
-      <div className="mb-4 flex items-center justify-between">
-        <div className="flex items-center gap-0.5">
-          <a
-            className="rounded-lg p-1.5 hover:bg-stone-200 dark:hover:bg-stone-800"
-            href={href({ name: "peers", uid: peerUid, date: addDays(date, -1) })}
-            aria-label="前一天"
-          >
-            <Icon name="left" />
-          </a>
-          <span className="min-w-20 text-center text-sm font-semibold">
-            {relativeDay(date, today)}
-          </span>
-          <a
-            className={`rounded-lg p-1.5 hover:bg-stone-200 dark:hover:bg-stone-800 ${date >= today ? "pointer-events-none opacity-30" : ""}`}
-            href={href({ name: "peers", uid: peerUid, date: addDays(date, 1) })}
-            aria-label="后一天"
-            aria-disabled={date >= today}
-          >
-            <Icon name="right" />
-          </a>
-        </div>
-        {date !== today ? (
-          <a className="chip" href={href({ name: "peers", uid: peerUid, date: today })}>
-            回到今天
-          </a>
-        ) : null}
-      </div>
+        <DateNav
+          date={date}
+          today={today}
+          hrefFor={(d) => href({ name: "peers", uid: peerUid, date: d })}
+        />
 
       {loading ? (
         <div className="grid place-items-center py-16 text-stone-400">
