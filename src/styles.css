@@ -1,5 +1,8 @@
 @import "tailwindcss";
 
+/* 深色模式由 html.dark 类驱动（设置里可手动选），不再跟系统媒体查询 */
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   /* 主题色：柔和青绿（不发白），只用于圆环、选中态和关键操作 */
@@ -19,21 +22,38 @@
   --color-fat: #0284c7;
 }
 
-/* 深色模式：清爽中性黑灰 */
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-stone-950: #0f0f0f; /* 页面背景 */
-    --color-stone-900: #1a1a1a; /* 卡片背景 */
-    --color-stone-800: #242424; /* 输入框、次级区域 */
-    --color-stone-700: #333333; /* 分割线、边框 */
-    --color-stone-600: #333333;
-    --color-stone-500: #a3a3a3; /* 次要文字 */
-    --color-stone-400: #8a8a8a; /* 占位、说明文字 */
-    --color-stone-300: #b8b8b8;
-    --color-stone-200: #d4d4d4;
-    --color-stone-100: #f5f5f5; /* 主要文字 */
-    --color-stone-50: #131313;
-  }
+/* 深色模式：清爽中性黑灰（html.dark 时生效，由 JS 决定加不加类） */
+.dark {
+  color-scheme: dark;
+  --color-stone-950: #0f0f0f; /* 页面背景 */
+  --color-stone-900: #1a1a1a; /* 卡片背景 */
+  --color-stone-800: #242424; /* 输入框、次级区域 */
+  --color-stone-700: #333333; /* 分割线、边框 */
+  --color-stone-600: #333333;
+  --color-stone-500: #a3a3a3; /* 次要文字 */
+  --color-stone-400: #8a8a8a; /* 占位、说明文字 */
+  --color-stone-300: #b8b8b8;
+  --color-stone-200: #d4d4d4;
+  --color-stone-100: #f5f5f5; /* 主要文字 */
+  --color-stone-50: #131313;
+}
+
+/* 护眼米黄：纸张感（微信读书同款思路）——改写白/浅灰变量即全站生效 */
+.theme-paper {
+  color-scheme: light;
+  --color-white: #fbf7ee;    /* 卡片、输入框 */
+  --color-stone-50: #f3ecdd; /* 页面背景 */
+  --color-stone-100: #f4efe2; /* 悬停底、tag 底 */
+  --color-stone-200: #e6dbc4; /* 边框 */
+}
+
+/* 护眼绿：淡豆沙绿，长时间看不累 */
+.theme-green {
+  color-scheme: light;
+  --color-white: #eef4ec;    /* 卡片、输入框 */
+  --color-stone-50: #e2eee1; /* 页面背景 */
+  --color-stone-100: #eaf2e8; /* 悬停底、tag 底 */
+  --color-stone-200: #d2e1cf; /* 边框 */
 }
 
 html {

@@ -10,6 +10,7 @@ import { applySnapshot, exportSnapshot, STORED_FOR_PAGE } from "../data/db";
 import { SYNC_FILE, validRepo } from "../data/sync";
 import { Button, Notice, PageTitle } from "./kit";
 import { useApp } from "./state";
+import { applyTheme, getTheme, THEMES, type Theme } from "./theme";
 
 const TEST_REASONS: Record<string, string> = {
   auth: "API Key 被拒绝，请检查是否填写正确。",
@@ -19,6 +20,35 @@ const TEST_REASONS: Record<string, string> = {
   config: "配置不完整：缺少 API Key、模型或接口地址。",
   insecure: "仅允许在本地（localhost）使用明文 http。",
 };
+
+/** 背景主题：改的是全局颜色变量，点选即时生效。 */
+function AppearanceSection() {
+  const [theme, setTheme] = useState<Theme>(() => getTheme());
+  return (
+    <section className="card grid gap-3">
+      <h2 className="font-semibold">外观</h2>
+      <div className="flex flex-wrap gap-2">
+        {(Object.keys(THEMES) as Theme[]).map((t) => (
+          <button
+            key={t}
+            type="button"
+            className="chip"
+            aria-pressed={theme === t}
+            onClick={() => {
+              setTheme(t);
+              applyTheme(t);
+            }}
+          >
+            {THEMES[t]}
+          </button>
+        ))}
+      </div>
+      <p className="text-xs text-stone-500 dark:text-stone-400">
+        护眼米黄、护眼绿适合晚上或觉得白底晃眼时用；跟随系统会随手机深浅色模式自动切换。
+      </p>
+    </section>
+  );
+}
 
 export function Settings() {
   const state = useLlmSettings(llm);
@@ -56,7 +86,9 @@ export function Settings() {
         subtitle="自带大模型 API Key，所有请求直接从浏览器发往你的模型服务商，不经过任何第三方服务器。"
       />
 
-      <section className="card grid gap-4">
+      <AppearanceSection />
+
+      <section className="card mt-4 grid gap-4">
         <div className="flex items-center justify-between gap-3">
           <h2 className="font-semibold">AI 模型</h2>
           <div

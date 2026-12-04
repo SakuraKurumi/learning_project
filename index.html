@@ -6,6 +6,21 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#0f0f0f" />
     <script>
+      // 渲染前套用已保存的主题（localStorage.theme：system/light/paper/green/dark），防白闪
+      (function () {
+        try {
+          var t = localStorage.getItem("theme") || "system";
+          var dark =
+            t === "dark" ||
+            (t === "system" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+          var c = document.documentElement.classList;
+          if (dark) c.add("dark");
+          if (t === "paper") c.add("theme-paper");
+          if (t === "green") c.add("theme-green");
+        } catch (e) {}
+      })();
+    </script>
+    <script>
       // 临时调试：捕获渲染崩溃写入 localStorage（诊断后移除）
       window.addEventListener("error", (e) => {
         try {
