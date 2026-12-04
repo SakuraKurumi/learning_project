@@ -122,6 +122,25 @@ function fmtTime(time: number): string {
   return `${d.getMonth() + 1}月${d.getDate()}日 ${hm}`;
 }
 
+/** 某周偏移（0=本周，-1=上周）的周一 YYYY-MM-DD。 */
+function mondayOf(offset = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + offset * 7);
+  return dayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate()));
+}
+
+/** YYYY-MM-DD 加 n 天。 */
+function addDaysStr(date: string, n: number): string {
+  const d = new Date(`${date}T12:00:00`);
+  d.setDate(d.getDate() + n);
+  return dayKey(d);
+}
+
+/** YYYY-MM-DD → 紧凑的 M/D。 */
+function fmtWeek(date: string): string {
+  return `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
+}
+
 export function Feed() {
   const { cloud } = useApp();
   const [items, setItems] = useState<tcb.FeedItem[] | null>(null);
@@ -130,8 +149,13 @@ export function Feed() {
   /** 筛选：只看某人 / 只看某天（可组合）；null = 不筛选。 */
   const [filterUid, setFilterUid] = useState<string | null>(null);
   const [filterDate, setFilterDate] = useState<string | null>(null);
-  /** 筛选人用的公开名单（头像 chips）。 */
+  /** 筛选人用的公开名单 + 本周打卡榜。 */
   const [people, setPeople] = useState<tcb.PublicPeer[] | null>(null);
+  const [board, setBoard] = useState<tcb.LeaderRow[] | null>(null);
+  const [boardOpen, setBoardOpen] = useState(true);
+  const chartRef = useRef<HTMLDivElement>(null);
+  const [weekOffset, setWeekOffset] = useState(0);
+  const weekStart = mondayOf(weekOffset);
 
   const today = dayKey();
 
@@ -158,6 +182,70 @@ export function Feed() {
       .then((list) => setPeople(list))
       .catch(() => {});
   }, []);
+
+  // 打卡榜独立于记录流：跟随周导航重新查询
+  useEffect(() => {
+    tcb
+      .getWeekLeaderboard(weekStart)
+      .then((rows) => setBoard(rows))
+      .catch(() => setBoard([]));
+  }, [weekStart]);
+
+  /** 排行榜面板打开时渲染 ECharts 柱状图（按需加载 echarts，不进主包）。 */
+  useEffect(() => {
+    if (!boardOpen || !board?.length || !chartRef.current) return;
+    let chart: { dispose: () => void; resize: () => void; setOption: (o: unknown) => void } | null = null;
+    let cancelled = false;
+    const onResize = () => chart?.resize();
+    (async () => {
+      const echarts = await import("echarts");
+      if (cancelled || !chartRef.current) return;
+      chart = echarts.init(chartRef.current);
+      chart.setOption({
+        grid: { left: 6, right: 6, top: 26, bottom: 2, containLabel: true },
+        tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
+        legend: {
+          data: ["打卡天数", "达标天数"],
+          textStyle: { color: "#a3a3a3", fontSize: 11 },
+          top: 0,
+        },
+        xAxis: {
+          type: "category",
+          data: board.map((r) => (r.nickname || "群友").slice(0, 5)),
+          axisLabel: { color: "#a3a3a3", fontSize: 10, interval: 0, rotate: 28 },
+          axisLine: { lineStyle: { color: "rgba(163,163,163,0.4)" } },
+        },
+        yAxis: {
+          type: "value",
+          minInterval: 1,
+          axisLabel: { color: "#a3a3a3", fontSize: 10 },
+          splitLine: { lineStyle: { color: "rgba(163,163,163,0.15)" } },
+        },
+        series: [
+          {
+            name: "打卡天数",
+            type: "bar",
+            data: board.map((r) => r.logged),
+            itemStyle: { color: "#38917f", borderRadius: [4, 4, 0, 0] },
+            barMaxWidth: 18,
+          },
+          {
+            name: "达标天数",
+            type: "bar",
+            data: board.map((r) => r.onTarget),
+            itemStyle: { color: "#d9a441", borderRadius: [4, 4, 0, 0] },
+            barMaxWidth: 18,
+          },
+        ],
+      });
+      window.addEventListener("resize", onResize);
+    })();
+    return () => {
+      cancelled = true;
+      window.removeEventListener("resize", onResize);
+      chart?.dispose();
+    };
+  }, [boardOpen, board]);
 
   if (!cloud.user) {
     return (
@@ -189,10 +277,47 @@ export function Feed() {
         </Button>
       </PageTitle>
 
-      {/* 筛选区：按人（头像下拉）+ 按日期（日历），选完带参数精准查询 */}
+      {/* 筛选区：按人（头像下拉）+ 按日期（日历）+ 本周排行榜开关，选完带参数精准查询 */}
       <div className="card mb-3 flex flex-wrap items-center gap-2 p-3">
         <PersonPicker people={people ?? []} value={filterUid} onChange={setFilterUid} />
         <CalendarButton date={filterDate ?? today} max={today} onPick={(v) => setFilterDate(v)} />
+        <button
+          type="button"
+          className={`chip flex items-center gap-1.5 ${
+            boardOpen ? "border-brand-500 text-brand-700 dark:border-brand-500 dark:text-brand-400" : ""
+          }`}
+          aria-pressed={boardOpen}
+          onClick={() => setBoardOpen(!boardOpen)}
+        >
+          <Icon name="medal" className="size-3.5" />
+          本周排行榜
+        </button>
+        {boardOpen ? (
+          <div className="flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => setWeekOffset(weekOffset - 1)}
+              aria-label="上一周"
+              className="rounded-lg p-1 text-stone-500 transition hover:bg-stone-200 dark:hover:bg-stone-800"
+            >
+              <Icon name="left" className="size-4" />
+            </button>
+            <span className="text-sm font-semibold">
+              {fmtWeek(weekStart)}~{fmtWeek(addDaysStr(weekStart, 6))}
+            </span>
+            <button
+              type="button"
+              onClick={() => setWeekOffset(Math.min(0, weekOffset + 1))}
+              aria-label="下一周"
+              aria-disabled={weekOffset >= 0}
+              className={`rounded-lg p-1 text-stone-500 transition hover:bg-stone-200 dark:hover:bg-stone-800 ${
+                weekOffset >= 0 ? "pointer-events-none opacity-30" : ""
+              }`}
+            >
+              <Icon name="right" className="size-4" />
+            </button>
+          </div>
+        ) : null}
         {filterDate ? (
           <button type="button" className="chip" onClick={() => setFilterDate(null)}>
             日期 {filterDate} ×
@@ -215,6 +340,59 @@ export function Feed() {
           </button>
         ) : null}
       </div>
+
+      {boardOpen && board ? (
+        <section className="card mb-3 grid gap-3 p-3">
+          <div ref={chartRef} className="h-52 w-full" />
+          <div className="flex items-baseline justify-between border-t border-stone-100 px-1 pt-2 dark:border-stone-800">
+            <h2 className="text-sm font-semibold">本周打卡榜</h2>
+            <span className="text-xs text-stone-400">打卡天数 · 达标天数</span>
+          </div>
+          <ul>
+            {board.map((row, i) => (
+              <li key={row.uid}>
+                <button
+                  type="button"
+                  onClick={() => go({ name: "peers", uid: row.uid, date: today })}
+                  className="flex w-full items-center gap-2.5 rounded-lg px-1 py-1.5 text-left transition hover:bg-stone-100 dark:hover:bg-white/5"
+                >
+                  <span
+                    className={`num w-6 shrink-0 text-center text-sm font-bold ${
+                      i === 0
+                        ? "text-amber-400"
+                        : i === 1
+                          ? "text-stone-300"
+                          : i === 2
+                            ? "text-orange-600"
+                            : "text-stone-500 dark:text-stone-500"
+                    }`}
+                  >
+                    {i + 1}
+                  </span>
+                  {row.avatar ? (
+                    <img
+                      src={row.avatar}
+                      alt=""
+                      className="size-7 shrink-0 rounded-full object-cover"
+                    />
+                  ) : (
+                    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-600 text-[11px] font-bold text-white">
+                      {(row.nickname || "友").trim().slice(0, 1)}
+                    </span>
+                  )}
+                  <span className="min-w-0 flex-1 truncate text-sm">
+                    {row.nickname || "群友"}
+                  </span>
+                  <span className="shrink-0 text-xs text-stone-500 dark:text-stone-400">
+                    打卡 <b className={`num ${row.logged ? "text-brand-700 dark:text-brand-400" : ""}`}>{row.logged}</b> 天 ·
+                    达标 {row.onTarget} 天
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {error ? (
         <div className="card grid gap-3 text-center">

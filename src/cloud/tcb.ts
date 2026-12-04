@@ -523,6 +523,35 @@ export interface FeedItem {
   dateKey: string;
 }
 
+export interface LeaderRow {
+  uid: string;
+  nickname: string;
+  avatar: string | null;
+  /** 本周有记录的天数。 */
+  logged: number;
+  /** 达标天数（当天总热量在个人目标 ±10% 内）。 */
+  onTarget: number;
+  avgKcal: number;
+}
+
+/** 本周（自 weekStart 周一起）各公开用户的打卡天数/达标天数排名。 */
+export async function getWeekLeaderboard(weekStart: string): Promise<LeaderRow[]> {
+  const res = await authedFetch(`/v1/rdb/rest/rpc/get_week_leaderboard`, {
+    method: "POST",
+    body: JSON.stringify({ p_week_start: weekStart }),
+  });
+  if (!res.ok) throw new Error(`榜单加载失败（HTTP ${res.status}）`);
+  const rows = (await res.json()) as Array<Record<string, unknown>>;
+  return (rows ?? []).map((r) => ({
+    uid: String(r.uid ?? ""),
+    nickname: (r.nickname as string) ?? "",
+    avatar: (r.avatar as string) ?? null,
+    logged: Number(r.logged ?? 0),
+    onTarget: Number(r.on_target ?? 0),
+    avgKcal: Number(r.avg_kcal ?? 0),
+  }));
+}
+
 /** 公开用户最近 N 天的记录（新→旧，最多 60 条）；可按人（uid）和/或精确日期过滤，选日期可查任意历史。 */
 export async function getPublicFeed(
   days = 30,

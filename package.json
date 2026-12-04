@@ -26,6 +26,7 @@
     "@capacitor/filesystem": "^6.0.4",
     "@capacitor/share": "^6.0.4",
     "ai": "7.0.152",
+    "echarts": "^6.1.0",
     "idb": "8.0.4",
     "llm-connect": "2.7.0",
     "llm-models": "1.14.0",
