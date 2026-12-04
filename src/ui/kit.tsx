@@ -36,6 +36,8 @@ const ICONS = {
   calendar: "M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z",
   medal:
     "M7.21 15 2.66 8.14a2 2 0 0 1 .13-2.1L7.44 2M14.5 2l4.6 6.86a2 2 0 0 1-.13 2.1L14.5 15M12 12a5 5 0 1 0 0 10 5 5 0 0 0 0-10z",
+  feed:
+    "M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2ZM18 14h-8M15 18h-3M10 6h8M10 10h8",
 } as const;
 
 export type IconName = keyof typeof ICONS;

@@ -9,6 +9,7 @@ export type Route =
   | { name: "goals" }
   | { name: "coach"; ask?: string }
   | { name: "peers"; uid?: string; date?: string }
+  | { name: "feed" }
   | { name: "settings" };
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -36,6 +37,8 @@ export function parseRoute(hash: string): Route {
       const d = p.get("date");
       return { name: "peers", uid, date: uid && d && DATE.test(d) ? d : undefined };
     }
+    case "feed":
+      return { name: "feed" };
     case "settings":
       return { name: "settings" };
     default:

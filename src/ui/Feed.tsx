@@ -1,0 +1,147 @@
+/** 群友动态：公开用户的记录时间流（最近 30 天，新→旧）。 */
+import { useEffect, useState } from "react";
+import * as tcb from "../cloud/tcb";
+import { Button, PageTitle, Spinner } from "./kit";
+import { go } from "./router";
+import { useApp } from "./state";
+
+const MEAL_LABELS: Record<string, string> = {
+  breakfast: "早餐",
+  lunch: "午餐",
+  dinner: "晚餐",
+  snack: "加餐",
+};
+
+function fmtTime(time: number): string {
+  const d = new Date(time);
+  const now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  const hm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  if (sameDay) return `今天 ${hm}`;
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (d.toDateString() === yesterday.toDateString()) return `昨天 ${hm}`;
+  return `${d.getMonth() + 1}月${d.getDate()}日 ${hm}`;
+}
+
+export function Feed() {
+  const { cloud } = useApp();
+  const [items, setItems] = useState<tcb.FeedItem[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  async function load() {
+    setError(null);
+    setRefreshing(true);
+    try {
+      setItems(await tcb.getPublicFeed(30));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  useEffect(() => {
+    if (cloud.user) void load();
+    // biome-ignore 忽略：仅在登录态变化时加载
+  }, [cloud.user]);
+
+  if (!cloud.user) {
+    return (
+      <div className="card mt-2 grid gap-3 text-center">
+        <p className="font-medium">登录后才可以查看群友的动态</p>
+        <p className="text-sm text-stone-500 dark:text-stone-400">
+          群友的记录只在小圈子内互相可见。去「设置」登录后再来看看大家吃了什么。
+        </p>
+        <div className="flex justify-center">
+          <Button variant="secondary" onClick={() => go({ name: "settings" })}>
+            去登录
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <PageTitle title="群友动态" subtitle="公开记录的群友，最近 30 天吃什么">
+        <Button
+          variant="ghost"
+          icon="retry"
+          disabled={refreshing}
+          onClick={() => void load()}
+          aria-label="刷新动态"
+        >
+          刷新
+        </Button>
+      </PageTitle>
+
+      {error ? (
+        <div className="card grid gap-3 text-center">
+          <p className="text-sm text-rose-600 dark:text-rose-400">{error}</p>
+          <div className="flex justify-center">
+            <Button variant="secondary" onClick={() => void load()}>
+              重试
+            </Button>
+          </div>
+        </div>
+      ) : items === null ? (
+        <div className="grid place-items-center py-16 text-stone-400">
+          <Spinner className="size-6" />
+        </div>
+      ) : items.length === 0 ? (
+        <div className="card text-center text-sm text-stone-500 dark:text-stone-400">
+          <p>最近 30 天还没有动态。</p>
+          <p className="mt-1">记一餐并保持「公开」，你的美食就会出现在这里。</p>
+        </div>
+      ) : (
+        <ul className="grid gap-3">
+          {items.map((f) => (
+            <li key={f.entryId + f.time}>
+              <button
+                type="button"
+                onClick={() => go({ name: "peers", uid: f.uid, date: f.dateKey })}
+                className="card grid w-full gap-2 p-4 text-left transition-colors duration-150 hover:border-stone-300 dark:hover:border-white/25"
+              >
+                <div className="flex items-center gap-2.5">
+                  {f.avatar ? (
+                    <img src={f.avatar} alt="" className="size-9 shrink-0 rounded-full object-cover" />
+                  ) : (
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-600 text-sm font-bold text-white">
+                      {(f.nickname || "友").trim().slice(0, 1)}
+                    </span>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-sm font-semibold">{f.nickname || "群友"}</div>
+                    <div className="text-xs text-stone-500 dark:text-stone-400">
+                      {MEAL_LABELS[f.mealType] ?? "加餐"} · {fmtTime(f.time)}
+                    </div>
+                  </div>
+                </div>
+                <div className="text-sm font-medium">{f.title}</div>
+                {f.itemNames.length > 0 ? (
+                  <div className="truncate text-xs text-stone-500 dark:text-stone-400">
+                    {f.itemNames.join("、")}
+                  </div>
+                ) : null}
+                {f.notes ? (
+                  <div className="text-xs text-stone-500 dark:text-stone-400">备注：{f.notes}</div>
+                ) : null}
+                {f.photo ? (
+                  <img
+                    src={f.photo}
+                    alt=""
+                    loading="lazy"
+                    className="max-h-44 w-full rounded-lg object-cover"
+                  />
+                ) : null}
+                <div className="text-right text-xs text-stone-400">查看完整记录 →</div>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}

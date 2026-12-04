@@ -6,6 +6,7 @@ import * as tcb from "../cloud/tcb";
 import { Coach } from "./Coach";
 import { Day } from "./Day";
 import { Edit } from "./Edit";
+import { Feed } from "./Feed";
 import { Goals } from "./Goals";
 import { Button, Icon, type IconName, Notice, Spinner } from "./kit";
 import { Log } from "./Log";
@@ -99,6 +100,7 @@ function LoginView({ onSkip }: { onSkip?: () => void } = {}) {
 const NAV: { route: Route; label: string; icon: IconName; match: Route["name"][] }[] = [
   { route: { name: "day" }, label: "今天", icon: "today", match: ["day", "edit"] },
   { route: { name: "week" }, label: "本周", icon: "week", match: ["week"] },
+  { route: { name: "feed" }, label: "动态", icon: "feed", match: ["feed"] },
   { route: { name: "log" }, label: "记一餐", icon: "plus", match: ["log"] },
   { route: { name: "goals" }, label: "目标", icon: "target", match: ["goals"] },
   { route: { name: "coach" }, label: "AI 教练", icon: "chat", match: ["coach"] },
@@ -119,6 +121,8 @@ function View({ route }: { route: Route }) {
       return <Coach ask={route.ask} />;
     case "peers":
       return <Peers uid={route.uid} date={route.date} />;
+    case "feed":
+      return <Feed />;
     case "settings":
       return <Settings />;
     default:
@@ -265,7 +269,7 @@ export function App() {
         className="fixed inset-x-0 bottom-0 z-20 border-t border-stone-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden dark:border-stone-800 dark:bg-stone-950/95"
         aria-label="Main"
       >
-        <div className="grid grid-cols-6">
+        <div className="grid grid-cols-7">
           {nav.map((n) => {
             const active = n.match.includes(route.name);
             const log = n.route.name === "log";
@@ -274,7 +278,7 @@ export function App() {
                 key={n.label}
                 href={href(n.route)}
                 aria-current={active ? "page" : undefined}
-                className={`relative flex flex-col items-center gap-0.5 py-2 text-[11px] font-medium ${active ? "text-brand-700 dark:text-brand-400" : "text-stone-500"}`}
+                className={`relative flex flex-col items-center gap-0.5 whitespace-nowrap py-2 text-[10px] font-medium ${active ? "text-brand-700 dark:text-brand-400" : "text-stone-500"}`}
               >
                 {n.route.name === "peers" && unread > 0 ? (
                   <span className="absolute right-[30%] top-1 size-2 rounded-full bg-rose-500" />

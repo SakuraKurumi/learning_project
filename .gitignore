@@ -9,3 +9,8 @@ playwright-report/
 .env.local
 # Android TWA 打包产物与签名密钥（密钥绝不能入库）
 android-pwa/
+progress.html
+progress-server.log
+android-init.log
+android-update.log
+android-build.log

@@ -502,3 +502,46 @@ export async function markFeedbackSeen(uid: string): Promise<void> {
   );
   if (!res.ok && res.status !== 204) throw new Error(`标记已读失败（HTTP ${res.status}）`);
 }
+
+/* ------------------------------------------------------------------ */
+/* 群友动态流                                                           */
+/* ------------------------------------------------------------------ */
+
+export interface FeedItem {
+  uid: string;
+  nickname: string;
+  avatar: string | null;
+  entryId: string;
+  title: string;
+  mealType: string;
+  time: number;
+  photo: string | null;
+  notes: string;
+  itemNames: string[];
+  dateKey: string;
+}
+
+/** 所有公开用户最近 N 天的记录（新→旧，最多 60 条）。 */
+export async function getPublicFeed(days = 30): Promise<FeedItem[]> {
+  const res = await authedFetch(`/v1/rdb/rest/rpc/get_public_feed`, {
+    method: "POST",
+    body: JSON.stringify({ p_days: days }),
+  });
+  if (!res.ok) throw new Error(`动态加载失败（HTTP ${res.status}）`);
+  const rows = (await res.json()) as Array<Record<string, unknown>>;
+  return (rows ?? []).map((r) => ({
+    uid: String(r.uid ?? ""),
+    nickname: (r.nickname as string) ?? "",
+    avatar: (r.avatar as string) ?? null,
+    entryId: String(r.entry_id ?? ""),
+    title: (r.title as string) ?? "",
+    mealType: (r.meal_type as string) ?? "snack",
+    time: Number(r.entry_time ?? 0),
+    photo: (r.photo as string) ?? null,
+    notes: (r.notes as string) ?? "",
+    itemNames: Array.isArray(r.items)
+      ? (r.items as Array<{ name?: string }>).map((i) => i?.name ?? "").filter(Boolean)
+      : [],
+    dateKey: (r.date_key as string) ?? "",
+  }));
+}
