@@ -35,7 +35,10 @@ export function parseRoute(hash: string): Route {
       const p = new URLSearchParams(query);
       const uid = p.get("uid") || undefined;
       const d = p.get("date");
-      return { name: "peers", uid, date: uid && d && DATE.test(d) ? d : undefined };
+      if (!uid) return { name: "peers" };
+      return uid && d && DATE.test(d)
+        ? { name: "peers", uid, date: d }
+        : { name: "peers", uid };
     }
     case "feed":
       return { name: "feed" };

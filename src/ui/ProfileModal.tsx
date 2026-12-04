@@ -38,7 +38,7 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
   }, [open, uid]);
 
   async function saveNickname() {
-    if (busy || !nickname.trim()) return;
+    if (busy || !nickname.trim() || !uid) return;
     setBusy(true);
     setNickError(null);
     try {

@@ -207,6 +207,7 @@ function FeedbackList() {
                 type="button"
                 className="underline transition hover:text-brand-600"
                 onClick={() => {
+                  if (!uid) return;
                   pendingReply = {
                     rootId: c.parentId ?? c.id,
                     scrollId: c.id,

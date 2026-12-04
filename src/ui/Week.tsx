@@ -2,7 +2,7 @@
 import { useMemo } from "react";
 import { addDays, dayKey, formatDay, parseDay, weekStart } from "../data/dates";
 import { streak, weekSummary } from "../data/stats";
-import { Button, Icon, MacroLine, PageTitle } from "./kit";
+import { Button, Icon, type IconName, MacroLine, PageTitle } from "./kit";
 import { CalendarButton } from "./DateNav";
 import { go, href } from "./router";
 import { useApp } from "./state";

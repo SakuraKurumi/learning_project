@@ -25,15 +25,7 @@ import {
   type Goals,
   type Profile,
 } from "../data/model";
-import { type SyncConfig, merge, syncRepo } from "../data/sync";
-
-export interface SyncStatus {
-  /** Where the data goes, without the token; null when sync is off. */
-  target: { repo: string; path: string } | null;
-  syncing: boolean;
-  error: string | null;
-  lastSync: number | null;
-}
+import { merge } from "../data/sync";
 
 export interface CloudStatus {
   user: { uid: string; username: string } | null;
@@ -44,7 +36,6 @@ export interface CloudStatus {
   lastSync: number | null;
 }
 
-const NO_SYNC: SyncStatus = { target: null, syncing: false, error: null, lastSync: null };
 const NO_CLOUD: CloudStatus = {
   user: null,
   localMode: false,
@@ -66,7 +57,6 @@ interface AppState {
   goals: Goals;
   /** The saved AI settings, when they can call a model. */
   settings: LlmSettings | null;
-  sync: SyncStatus;
   /** 云端账号（CloudBase）：登录后数据自动上云，按账号隔离。 */
   cloud: CloudStatus;
   /** Goes up each time a sync rewrites the data, for views that read it themselves. */
@@ -75,10 +65,6 @@ interface AppState {
   removeEntry(id: string): Promise<void>;
   saveProfile(profile: Profile, goals: Goals): Promise<void>;
   resetAll(): Promise<void>;
-  /** Syncs once with this repository and keeps it if that works. */
-  connectSync(config: SyncConfig): Promise<boolean>;
-  disconnectSync(): Promise<void>;
-  syncNow(): Promise<boolean>;
   cloudSignIn(username: string, password: string): Promise<boolean>;
   cloudSignOut(): Promise<void>;
   cloudSyncNow(): Promise<boolean>;
@@ -93,16 +79,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [profile, setProfile] = useState<Profile>(DEFAULT_PROFILE);
   const [goals, setGoals] = useState<Goals>(DEFAULT_GOALS);
-  const [sync, setSync] = useState<SyncStatus>(NO_SYNC);
   // 同步读取本地登录态，作为初始值：已登录或选择过“跳过登录”的直接进入，否则由 App 渲染登录页
   const [cloud, setCloud] = useState<CloudStatus>(() => {
     const user = tcb.cloudUser();
     return { ...NO_CLOUD, user, localMode: !user && tcb.localModeEnabled() };
   });
   const [revision, setRevision] = useState(0);
-  const syncConfig = useRef<SyncConfig | null>(null);
-  const running = useRef<Promise<boolean> | null>(null);
-  const again = useRef(false);
   const cloudRunning = useRef<Promise<boolean> | null>(null);
   const llmState = useLlmSettings(llm);
 
@@ -112,46 +94,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setProfile(s.profile);
     setGoals(s.goals);
   }, []);
-
-  const syncNow = useCallback((): Promise<boolean> => {
-    const config = syncConfig.current;
-    if (!config) return Promise.resolve(false);
-    if (running.current) {
-      // A change during a sync: one more round once it is done.
-      again.current = true;
-      return running.current;
-    }
-    const run = async () => {
-      setSync((s) => ({ ...s, syncing: true, error: null }));
-      try {
-        do {
-          again.current = false;
-          const merged = await syncRepo(config, await db.exportSnapshot());
-          if (syncConfig.current !== config) return false;
-          await db.applySnapshot(merged);
-        } while (again.current);
-        const now = Date.now();
-        const kept = await db.saveSync(config, now);
-        await reload();
-        setRevision((r) => r + 1);
-        setSync({
-          target: config,
-          syncing: false,
-          error: kept ? null : db.STORED_FOR_PAGE,
-          lastSync: now,
-        });
-        return true;
-      } catch (err) {
-        const error = err instanceof Error ? err.message : String(err);
-        setSync((s) => ({ ...s, syncing: false, error }));
-        return false;
-      } finally {
-        running.current = null;
-      }
-    };
-    running.current = run();
-    return running.current;
-  }, [reload]);
 
   const cloudSyncNow = useCallback(async (): Promise<boolean> => {
     if (cloudRunning.current) return cloudRunning.current;
@@ -174,11 +116,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
         await tcb.pushSnapshot(user.uid, merged);
         await reload();
         setRevision((r) => r + 1);
-        setCloud({ user, syncing: false, error: null, lastSync: Date.now() });
+        setCloud({ user, localMode: false, syncing: false, error: null, lastSync: Date.now() });
         return true;
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        setCloud({ user: tcb.cloudUser(), syncing: false, error: message, lastSync: null });
+        setCloud({
+          user: tcb.cloudUser(),
+          localMode: false,
+          syncing: false,
+          error: message,
+          lastSync: null,
+        });
         return false;
       } finally {
         cloudRunning.current = null;
@@ -201,11 +149,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const prevOwner = localStorage.getItem(DATA_OWNER_KEY);
         if (prevOwner && prevOwner !== user.uid) {
           await db.clearAll();
-          syncConfig.current = null;
-          setSync(NO_SYNC);
         }
         localStorage.setItem(DATA_OWNER_KEY, user.uid);
-        setCloud({ user, syncing: false, error: null, lastSync: null });
+        setCloud({ user, localMode: false, syncing: false, error: null, lastSync: null });
         await cloudSyncNow();
         // 登录后把昵称同步进自己的行，群友名单里显示的是昵称
         try {
@@ -237,36 +183,27 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    Promise.all([reload(), db.loadSync(), loadLlmSettings()])
-      .then(async ([, saved]) => {
-        if (!saved) return;
-        syncConfig.current = saved.config;
-        setSync({ ...NO_SYNC, target: saved.config, lastSync: saved.lastSync });
-        void syncNow();
-      })
-      .catch((err) => console.error("calorie-ai-tracker: could not load data", err))
-      .finally(async () => {
+    (async () => {
+      try {
+        await Promise.all([reload(), loadLlmSettings()]);
         // 云端账号登录时：开机先合并云端数据，再走自动上云
-        try {
-          const user = await tcb.cloudUser();
-          setCloud({ ...NO_CLOUD, user, localMode: !user && tcb.localModeEnabled() });
-          if (user) await cloudSyncNow();
-        } catch (err) {
-          console.error("calorie-ai-tracker: cloud boot sync failed", err);
-        }
+        const user = await tcb.cloudUser();
+        setCloud({ ...NO_CLOUD, user, localMode: !user && tcb.localModeEnabled() });
+        if (user) await cloudSyncNow();
+      } catch (err) {
+        console.error("calorie-ai-tracker: could not load data", err);
+      } finally {
         setReady(true);
-      });
-  }, [reload, syncNow, cloudSyncNow]);
+      }
+    })();
+  }, [reload, cloudSyncNow]);
 
   // Sync shortly after each change, and when the app comes back to the foreground.
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
     let cloudTimer: ReturnType<typeof setTimeout> | undefined;
     const off = db.onChange(() => {
       // 云端同步写库触发的变更不回环触发上云
       if (cloudRunning.current) return;
-      clearTimeout(timer);
-      timer = setTimeout(() => void syncNow(), SYNC_DELAY);
       if (cloud.user) {
         clearTimeout(cloudTimer);
         cloudTimer = setTimeout(() => void cloudSyncNow(), SYNC_DELAY);
@@ -274,38 +211,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
     const visible = () => {
       if (document.visibilityState !== "visible") return;
-      void syncNow();
       if (cloud.user) void cloudSyncNow();
     };
     document.addEventListener("visibilitychange", visible);
     return () => {
       off();
-      clearTimeout(timer);
       clearTimeout(cloudTimer);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [syncNow, cloudSyncNow, cloud.user]);
-
-  const connectSync = useCallback(
-    async (config: SyncConfig) => {
-      const previous = syncConfig.current;
-      syncConfig.current = config;
-      setSync({ ...NO_SYNC, target: config });
-      const ok = await syncNow();
-      if (!ok) {
-        syncConfig.current = previous;
-        setSync((s) => ({ ...s, target: previous }));
-      }
-      return ok;
-    },
-    [syncNow],
-  );
-
-  const disconnectSync = useCallback(async () => {
-    syncConfig.current = null;
-    await db.clearSync();
-    setSync(NO_SYNC);
-  }, []);
+  }, [cloudSyncNow, cloud.user]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-read when the store saves
   const settings = useMemo(() => savedSettings(), [llmState.saved]);
@@ -330,9 +244,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const resetAll = useCallback(async () => {
-    syncConfig.current = null;
     await db.clearAll();
-    setSync(NO_SYNC);
     setEntries([]);
     setProfile(DEFAULT_PROFILE);
     setGoals(DEFAULT_GOALS);
@@ -345,16 +257,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       profile,
       goals,
       settings,
-      sync,
       cloud,
       revision,
       saveEntry,
       removeEntry,
       saveProfile,
       resetAll,
-      connectSync,
-      disconnectSync,
-      syncNow,
       cloudSignIn,
       cloudSignOut,
       cloudSyncNow,
@@ -366,16 +274,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       profile,
       goals,
       settings,
-      sync,
       cloud,
       revision,
       saveEntry,
       removeEntry,
       saveProfile,
       resetAll,
-      connectSync,
-      disconnectSync,
-      syncNow,
       cloudSignIn,
       cloudSignOut,
       cloudSyncNow,

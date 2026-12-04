@@ -3,12 +3,12 @@ import { ENDPOINT_PRESETS, RESPONSE_LANGUAGES } from "llm-connect";
 import { useLlmSettings } from "llm-connect/react";
 import { useEffect, useRef, useState } from "react";
 import { llm } from "../ai/settings";
-import * as tcb from "../cloud/tcb";
 import { voiceLabel, voiceRoute } from "../ai/voice";
 import { dayKey } from "../data/dates";
 import { applySnapshot, exportSnapshot, STORED_FOR_PAGE } from "../data/db";
-import { SYNC_FILE, validRepo } from "../data/sync";
-import { Button, Notice, PageTitle } from "./kit";
+import { type Entry } from "../data/model";
+import { entryTotals } from "../data/stats";
+import { Button, Icon, Notice, PageTitle } from "./kit";
 import { useApp } from "./state";
 import { applyTheme, getTheme, THEMES, type Theme } from "./theme";
 
@@ -52,9 +52,8 @@ function AppearanceSection() {
 
 export function Settings() {
   const state = useLlmSettings(llm);
-  const { settings, entries, resetAll } = useApp();
+  const { settings } = useApp();
   const [saved, setSaved] = useState<string | null>(null);
-  const [confirmReset, setConfirmReset] = useState(false);
   const d = state.draft;
 
   useEffect(() => {
@@ -325,35 +324,7 @@ export function Settings() {
 
       <CloudAccount />
 
-      <GitHubSync />
-
-      <BackupRestore />
-
-      <section className="card mt-4 grid gap-3">
-        <h2 className="font-semibold">你的数据</h2>
-        <p className="text-sm text-stone-600 dark:text-stone-300">
-          当前已保存 {entries.length} 条饮食记录，连同个人资料、目标和 AI 教练对话均存储在当前浏览器（IndexedDB）中；开启同步后也会备份到你的 GitHub 仓库。照片在估算后仅保留小缩略图。在此删除不会影响 GitHub 上的备份。
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {confirmReset ? (
-            <>
-              <Button
-                variant="danger"
-                onClick={() => void resetAll().then(() => setConfirmReset(false))}
-              >
-                确认删除全部数据
-              </Button>
-              <Button variant="ghost" onClick={() => setConfirmReset(false)}>
-                取消
-              </Button>
-            </>
-          ) : (
-            <Button variant="danger" icon="trash" onClick={() => setConfirmReset(true)}>
-              删除我的所有数据
-            </Button>
-          )}
-        </div>
-      </section>
+      <DataBackup />
 
       <p className="mt-6 text-center text-xs text-stone-400">
         开源项目 ·{" "}
@@ -370,23 +341,68 @@ export function Settings() {
   );
 }
 
-/** 备份与恢复：全部记录导出为一个 JSON 文件，换机或误清后导入恢复。 */
-function BackupRestore() {
+/** 数据与备份：导出下拉框（CSV 表格 / JSON 完整备份）、恢复、删除本机数据。 */
+function DataBackup() {
+  const { entries, resetAll } = useApp();
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const [exportKind, setExportKind] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
+
+  function download(content: string, type: string, name: string) {
+    const url = URL.createObjectURL(new Blob([content], { type }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  }
+
+  /** CSV 单元格转义：含逗号/引号/换行时包引号。 */
+  const csvCell = (v: string | number) => {
+    const s = String(v);
+    return /[",\r\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+  };
+
+  function exportCsv() {
+    const meals: Record<Entry["mealType"], string> = {
+      breakfast: "早餐",
+      lunch: "午餐",
+      dinner: "晚餐",
+      snack: "加餐/零食",
+    };
+    const head = "日期,时间,餐别,菜名,热量(千卡),蛋白质(g),碳水(g),脂肪(g),备注";
+    const rows = [...entries]
+      .sort((a, b) => a.date.localeCompare(b.date) || a.time - b.time)
+      .map((e) => {
+        const t = entryTotals(e);
+        return [
+          e.date,
+          new Date(e.time).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }),
+          meals[e.mealType],
+          e.title,
+          Math.round(t.kcal),
+          Math.round(t.protein),
+          Math.round(t.carbs),
+          Math.round(t.fat),
+          e.notes ?? "",
+        ]
+          .map(csvCell)
+          .join(",");
+      });
+    // \uFEFF BOM：Excel 打开中文不乱码；\r\n 兼容部分表格软件
+    const csv = "\uFEFF" + [head, ...rows].join("\r\n");
+    download(csv, "text/csv;charset=utf-8", `爱之歌食记记录-${dayKey()}.csv`);
+    setNotice("表格已导出，微信里收到后可直接用腾讯文档 / WPS 打开。");
+  }
 
   async function exportBackup() {
     setBusy(true);
     setNotice(null);
     try {
       const json = JSON.stringify(await exportSnapshot());
-      const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `爱之歌食记备份-${dayKey()}.json`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      download(json, "application/json", `爱之歌食记备份-${dayKey()}.json`);
       setNotice("备份文件已导出，请保存到手机或电脑的安全位置。");
     } catch {
       setNotice("导出失败，请重试。");
@@ -415,14 +431,36 @@ function BackupRestore() {
 
   return (
     <section className="card mt-4 grid gap-3">
-      <h2 className="font-semibold">备份与恢复</h2>
+      <h2 className="font-semibold">数据与备份</h2>
       <p className="text-sm text-stone-600 dark:text-stone-300">
-        把所有饮食记录、目标、照片和教练对话导出为一个备份文件。建议定期导出并存到安全位置；换手机或误清浏览器数据后，导入即可完整恢复。
+        记录、个人资料和目标存在云端账号里（登录时自动同步），本机同时保留一份离线可用，当前共{" "}
+        {entries.length} 条饮食记录。下面的删除只清空本机数据，云端不受影响，重新登录会自动恢复。
       </p>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" busy={busy} onClick={() => void exportBackup()}>
-          导出备份文件
-        </Button>
+      <div className="flex flex-wrap items-center gap-2">
+        {/* 导出格式下拉框：选中即下载 */}
+        <div className="relative">
+          <select
+            className="w-40 appearance-none rounded-xl border border-stone-300 bg-white py-2 pl-3 pr-9 text-sm text-stone-900 outline-none transition-colors duration-150 hover:border-stone-400 focus:border-brand-500 disabled:opacity-50 dark:border-white/15 dark:bg-[#17171a] dark:text-stone-100"
+            value={exportKind}
+            disabled={busy}
+            onChange={(e) => {
+              const v = e.target.value;
+              setExportKind("");
+              if (v === "csv") exportCsv();
+              if (v === "json") void exportBackup();
+            }}
+          >
+            <option value="" disabled>
+              导出数据
+            </option>
+            <option value="csv">记录表格 CSV</option>
+            <option value="json">完整备份 JSON</option>
+          </select>
+          <Icon
+            name="down"
+            className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-stone-400"
+          />
+        </div>
         <Button variant="secondary" disabled={busy} onClick={() => fileInput.current?.click()}>
           从备份文件恢复
         </Button>
@@ -437,37 +475,40 @@ function BackupRestore() {
           }}
         />
       </div>
+      <p className="text-xs text-stone-500 dark:text-stone-400">
+        CSV 表格只含文字数据，适合日常查看；JSON 备份包含照片和教练对话，用于换手机或找回历史。
+      </p>
+      {confirmReset ? (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="danger"
+            onClick={() => void resetAll().then(() => setConfirmReset(false))}
+          >
+            确认删除本机数据
+          </Button>
+          <Button variant="ghost" onClick={() => setConfirmReset(false)}>
+            取消
+          </Button>
+        </div>
+      ) : (
+        <div>
+          <Button variant="danger" icon="trash" onClick={() => setConfirmReset(true)}>
+            删除本机数据
+          </Button>
+        </div>
+      )}
       {notice ? <Notice tone={notice.startsWith("恢复失败") ? "error" : "info"}>{notice}</Notice> : null}
     </section>
   );
 }
 
-/** 云端账号：登录后数据自动上云，按账号隔离（换设备登录即恢复）。 */
+/** 云端账号：登录后数据自动上云，按账号隔离（换设备登录即恢复）。昵称在个人资料弹窗（点头像）里改。 */
 function CloudAccount() {
   const { cloud, cloudSignIn, cloudSignOut, cloudSyncNow } = useApp();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
-  const [nickname, setNickname] = useState("");
-  const [nickSaved, setNickSaved] = useState(false);
-  const [nickError, setNickError] = useState<string | null>(null);
   const disabled = busy || !username.trim() || !password.trim();
-
-  async function saveNickname() {
-    if (!nickname.trim()) return;
-    setBusy(true);
-    setNickError(null);
-    try {
-      await tcb.updateNickname(nickname.trim());
-      setNickSaved(true);
-      setTimeout(() => setNickSaved(false), 2000);
-    } catch (err) {
-      setNickSaved(false);
-      setNickError(err instanceof Error ? err.message : "昵称修改失败，请稍后重试。");
-    } finally {
-      setBusy(false);
-    }
-  }
 
   return (
     <section className="card mt-4 grid gap-3">
@@ -478,23 +519,8 @@ function CloudAccount() {
             已登录 <strong>{cloud.user.username}</strong>，数据自动保存到云端；换手机或清缓存后，用同一账号登录即可恢复。
             {cloud.lastSync ? `上次同步：${new Date(cloud.lastSync).toLocaleString("zh-CN")}。` : ""}
           </p>
-          <div className="grid gap-2 sm:grid-cols-[1fr_auto] sm:items-end">
-            <label className="grid gap-1">
-              <span className="text-xs font-medium text-stone-500 dark:text-stone-400">我的昵称</span>
-              <input
-                className="input"
-                placeholder="给自己起个昵称"
-                value={nickname}
-                onChange={(e) => setNickname(e.target.value)}
-              />
-            </label>
-            <Button variant="secondary" disabled={busy || !nickname.trim()} onClick={() => void saveNickname()}>
-              {nickSaved ? "已保存 ✓" : "保存昵称"}
-            </Button>
-          </div>
-          {nickError ? <Notice tone="error">{nickError}</Notice> : null}
           <p className="text-xs text-stone-400">
-            修改密码需要绑定手机或邮箱，暂时请联系群主在后台重置。
+            改昵称点首页头像即可；修改密码需要绑定手机或邮箱，暂时请联系群主在后台重置。
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <Button
@@ -552,107 +578,6 @@ function CloudAccount() {
           {cloud.error ? <Notice tone="error">{cloud.error}</Notice> : null}
         </>
       )}
-    </section>
-  );
-}
-
-function GitHubSync() {
-  const { sync, connectSync, disconnectSync, syncNow } = useApp();
-  const [repo, setRepo] = useState("");
-  const [path, setPath] = useState(SYNC_FILE);
-  const [token, setToken] = useState("");
-  const canConnect = validRepo(repo) && path.trim() !== "" && token.trim() !== "" && !sync.syncing;
-
-  async function connect() {
-    if (await connectSync({ repo: repo.trim(), path: path.trim(), token: token.trim() })) {
-      setToken("");
-    }
-  }
-
-  return (
-    <section className="card mt-4 grid gap-3">
-      <h2 className="font-semibold">GitHub 多设备同步</h2>
-      {sync.target ? (
-        <>
-          <p className="text-sm text-stone-600 dark:text-stone-300">
-            已同步至仓库 <span className="font-mono">{sync.target.repo}</span>，文件{" "}
-            <span className="font-mono">{sync.target.path}</span>，每次修改及重新打开应用时会自动同步。
-          </p>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="secondary"
-              busy={sync.syncing}
-              disabled={sync.syncing}
-              onClick={() => void syncNow()}
-            >
-              立即同步
-            </Button>
-            <Button variant="ghost" onClick={() => void disconnectSync()}>
-              断开连接
-            </Button>
-            <span className="text-sm text-stone-600 dark:text-stone-300">
-              {sync.syncing
-                ? "同步中…"
-                : sync.lastSync
-                  ? `上次同步：${new Date(sync.lastSync).toLocaleString("zh-CN")}。`
-                  : null}
-            </span>
-          </div>
-        </>
-      ) : (
-        <>
-          <p className="text-sm text-stone-600 dark:text-stone-300">
-            可将饮食记录、目标和对话保存在你自己的 GitHub 仓库文件中，实现跨设备同步。建议使用 <strong>私有（Private）</strong> 仓库并创建一个{" "}
-            <a
-              className="underline"
-              href="https://github.com/settings/personal-access-tokens/new"
-              target="_blank"
-              rel="noreferrer"
-            >
-              细粒度访问令牌（Fine-grained token）
-            </a>{" "}
-            ，仅授予该仓库的 Contents 读写权限。令牌会在本设备加密保存，仅发送至 GitHub。
-          </p>
-          <label>
-            <span className="label">仓库名称</span>
-            <input
-              className="input font-mono"
-              placeholder="你的用户名/calorie-data"
-              autoComplete="off"
-              spellCheck={false}
-              value={repo}
-              onChange={(e) => setRepo(e.target.value)}
-            />
-          </label>
-          <label>
-            <span className="label">文件路径</span>
-            <input
-              className="input font-mono"
-              autoComplete="off"
-              spellCheck={false}
-              value={path}
-              onChange={(e) => setPath(e.target.value)}
-            />
-          </label>
-          <label>
-            <span className="label">GitHub Token</span>
-            <input
-              className="input font-mono"
-              type="password"
-              autoComplete="off"
-              spellCheck={false}
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-            />
-          </label>
-          <div>
-            <Button busy={sync.syncing} disabled={!canConnect} onClick={() => void connect()}>
-              连接并同步
-            </Button>
-          </div>
-        </>
-      )}
-      {sync.error ? <Notice tone="error">{sync.error}</Notice> : null}
     </section>
   );
 }
