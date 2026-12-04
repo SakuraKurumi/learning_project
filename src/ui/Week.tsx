@@ -184,7 +184,15 @@ export function Week({ date }: { date?: string | undefined }) {
                   : d.onTarget
                     ? "bg-brand-600 dark:bg-brand-400"
                     : "bg-brand-200 dark:bg-brand-800";
-                return (
+                return d.date > today ? (
+                  <div
+                    key={d.date}
+                    className="flex h-full flex-col items-center justify-end"
+                    aria-hidden="true"
+                  >
+                    <span className="h-1 w-full max-w-12 rounded-full bg-stone-200/60 dark:bg-stone-800/60" />
+                  </div>
+                ) : (
                   <a
                     key={d.date}
                     href={href({ name: "day", date: d.date })}
@@ -228,33 +236,40 @@ export function Week({ date }: { date?: string | undefined }) {
 
       <section className="card mt-4 py-1">
         <ul className="divide-y divide-stone-100 dark:divide-stone-800">
-          {week.days.map((d) => (
-            <li key={d.date}>
-              <a
-                href={href({ name: "day", date: d.date })}
-                className="flex items-center justify-between gap-3 py-3 hover:opacity-80"
+          {week.days.map((d) =>
+            d.date > today ? (
+              <li
+                key={d.date}
+                className="flex items-center justify-between gap-3 py-3 opacity-50"
               >
                 <div>
                   <div className="font-medium">{formatDay(d.date)}</div>
-                  {d.meals > 0 ? (
-                    <MacroLine n={d} />
-                  ) : d.date > today ? (
-                    <span className="text-xs text-stone-400">未到这天</span>
-                  ) : (
-                    <span className="text-xs text-stone-400">暂无记录</span>
-                  )}
+                  <span className="text-xs text-stone-400">未到这天</span>
                 </div>
-                {d.date > today ? (
-                  <span className="text-xs text-stone-400">—</span>
-                ) : (
+                <span className="text-xs text-stone-400">—</span>
+              </li>
+            ) : (
+              <li key={d.date}>
+                <a
+                  href={href({ name: "day", date: d.date })}
+                  className="flex items-center justify-between gap-3 py-3 hover:opacity-80"
+                >
+                  <div>
+                    <div className="font-medium">{formatDay(d.date)}</div>
+                    {d.meals > 0 ? (
+                      <MacroLine n={d} />
+                    ) : (
+                      <span className="text-xs text-stone-400">暂无记录</span>
+                    )}
+                  </div>
                   <div className="num text-right">
                     <span className="font-semibold">{Math.round(d.kcal)}</span>
                     <span className="text-xs text-stone-500"> / {goals.kcal}</span>
                   </div>
-                )}
-              </a>
-            </li>
-          ))}
+                </a>
+              </li>
+            ),
+          )}
         </ul>
       </section>
 

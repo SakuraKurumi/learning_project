@@ -157,6 +157,8 @@ export function Log({ date }: { date?: string | undefined }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const cameraInput = useRef<HTMLInputElement>(null);
   const day = date ?? dayKey();
+  // 未来日期兜底：正常界面不会走到这里，防止 URL 强行传入
+  const future = day > dayKey();
 
   const { mode, text, mealType, photo, busy, error, answer, draft, source } = st;
 
@@ -242,6 +244,25 @@ export function Log({ date }: { date?: string | undefined }) {
       source: "text",
     });
     go({ name: "day", ...(d.date !== dayKey() ? { date: d.date } : {}) }, { replace: true });
+  }
+
+  if (future) {
+    return (
+      <>
+        <PageTitle title="记一餐" />
+        <div className="card grid gap-3 text-center">
+          <p className="font-medium">这天还没到，还不能记录。</p>
+          <p className="text-sm text-stone-500 dark:text-stone-300">
+            等到了那一天，再来记下你吃了什么。
+          </p>
+          <div className="flex justify-center">
+            <Button variant="secondary" onClick={() => go({ name: "day" })}>
+              回到今天
+            </Button>
+          </div>
+        </div>
+      </>
+    );
   }
 
   if (!settings) {

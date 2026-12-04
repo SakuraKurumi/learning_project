@@ -117,14 +117,16 @@ export function Day({ date }: { date?: string | undefined }) {
         <Ring value={totals.kcal} goal={goals.kcal} />
         <div className="w-full flex-1">
           <MacroBars totals={totals} goals={goals} />
-          <Button
-            className="mt-5 w-full sm:w-auto"
-            variant="accent-outline"
-            icon="plus"
-            onClick={() => go({ name: "log", ...(day !== today ? { date: day } : {}) })}
-          >
-            记一餐
-          </Button>
+          {day <= today ? (
+            <Button
+              className="mt-5 w-full sm:w-auto"
+              variant="accent-outline"
+              icon="plus"
+              onClick={() => go({ name: "log", ...(day !== today ? { date: day } : {}) })}
+            >
+              记一餐
+            </Button>
+          ) : null}
         </div>
       </section>
 
@@ -143,7 +145,11 @@ export function Day({ date }: { date?: string | undefined }) {
         {mine.length === 0 ? (
           <div className="card text-center text-sm text-stone-500 dark:text-stone-400">
             <p className="font-medium text-stone-700 dark:text-stone-200">
-              {day === today ? "今天还没有饮食记录。" : "这一天没有饮食记录。"}
+              {day > today
+                ? "这天还没到，到时候再来记录吧。"
+                : day === today
+                  ? "今天还没有饮食记录。"
+                  : "这一天没有饮食记录。"}
             </p>
             <p className="mt-1">
               打字、拍照或语音都可以，例如：“一碗番茄炒蛋盖饭配一杯无糖美式”。
