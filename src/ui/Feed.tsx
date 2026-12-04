@@ -128,27 +128,34 @@ export function Feed() {
                 {f.notes ? (
                   <div className="text-xs text-stone-500 dark:text-stone-400">备注：{f.notes}</div>
                 ) : null}
-                {f.photo ? (
-                  <img
-                    src={f.photo}
-                    alt=""
-                    loading="lazy"
-                    className="max-h-44 w-full rounded-lg object-cover"
-                  />
-                ) : null}
-                {f.photos.length ? (
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {f.photos.map((p, i) => (
+                {(() => {
+                  const photos = [f.photo, ...f.photos].filter(Boolean) as string[];
+                  if (photos.length === 0) return null;
+                  // 朋友圈式自适应网格：1 张全宽大图，2 张两列方图，3 张以上三列方图
+                  if (photos.length === 1) {
+                    return (
                       <img
-                        key={i}
-                        src={p}
+                        src={photos[0]}
                         alt=""
                         loading="lazy"
-                        className="aspect-square w-full rounded-md object-cover"
+                        className="max-h-44 w-full rounded-lg object-cover"
                       />
-                    ))}
-                  </div>
-                ) : null}
+                    );
+                  }
+                  return (
+                    <div className={`grid gap-1.5 ${photos.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+                      {photos.map((p, i) => (
+                        <img
+                          key={i}
+                          src={p}
+                          alt=""
+                          loading="lazy"
+                          className="aspect-square w-full rounded-lg object-cover"
+                        />
+                      ))}
+                    </div>
+                  );
+                })()}
                 <div className="text-right text-xs text-stone-400">查看完整记录 →</div>
               </button>
             </li>
