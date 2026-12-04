@@ -45,36 +45,34 @@ export function DateNav({
         >
           <Icon name="right" />
         </a>
-      </div>
-      <div className="flex items-center gap-2">
-        {date !== today ? (
-          <a className="chip" href={hrefFor(today)}>
-            回到今天
-          </a>
-        ) : null}
-        <input
-          ref={picker}
-          type="date"
-          value={date}
-          max={today}
-          onChange={(e) => {
-            const v = e.target.value;
-            if (v) location.hash = hrefFor(v);
-          }}
-          className="absolute size-px opacity-0"
-          tabIndex={-1}
-          aria-hidden="true"
-        />
         <button
           type="button"
           onClick={openCalendar}
-          className="rounded-lg p-1.5 text-stone-500 transition hover:bg-stone-200 hover:text-stone-700 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-200"
+          className="ml-1 rounded-lg p-1.5 text-stone-500 transition hover:bg-stone-200 hover:text-stone-700 dark:text-stone-400 dark:hover:bg-stone-800 dark:hover:text-stone-200"
           aria-label="打开日历选择日期"
           title="选择日期"
         >
           <Icon name="calendar" className="size-4" />
         </button>
       </div>
+      {date !== today ? (
+        <a className="chip" href={hrefFor(today)}>
+          回到今天
+        </a>
+      ) : null}
+      <input
+        ref={picker}
+        type="date"
+        value={date}
+        max={today}
+        onChange={(e) => {
+          const v = e.target.value;
+          if (v) location.hash = hrefFor(v);
+        }}
+        className="absolute size-px opacity-0"
+        tabIndex={-1}
+        aria-hidden="true"
+      />
     </div>
   );
 }
