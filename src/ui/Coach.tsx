@@ -186,7 +186,8 @@ export function Coach({ ask }: { ask?: string | undefined }) {
   useEffect(() => {
     if (ask && settings && loaded && !asked.current) {
       asked.current = true;
-      history.replaceState(null, "", "#/coach");
+      // 交给教练后把 ?ask= 从地址里去掉（刷新不会重问）；走路由替换，页面历史才对得上
+      go({ name: "coach" }, { replace: true });
       void send(ask);
     }
   });

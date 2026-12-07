@@ -86,6 +86,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   });
   const [revision, setRevision] = useState(0);
   const cloudRunning = useRef<Promise<boolean> | null>(null);
+  /** 同步进行中本机又改了数据：这一轮上传不包含它，结束后要补传。 */
+  const dirtyDuringSync = useRef(false);
+  /** 连续补传的次数上限，防止意外情况下反复上云。 */
+  const followUps = useRef(0);
   const llmState = useLlmSettings(llm);
 
   const reload = useCallback(async () => {
@@ -113,7 +117,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         if (usable) await db.applySnapshot(merged);
         if (remoteAvatar) setStoredAvatar(remoteAvatar);
         await tcb.pushSnapshot(user.uid, merged, getStoredAvatar());
-        await tcb.pushSnapshot(user.uid, merged);
         await reload();
         setRevision((r) => r + 1);
         setCloud({ user, localMode: false, syncing: false, error: null, lastSync: Date.now() });
@@ -130,6 +133,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return false;
       } finally {
         cloudRunning.current = null;
+        // 同步进行中又改了数据：结束后补传一轮
+        if (dirtyDuringSync.current && followUps.current < 3) {
+          dirtyDuringSync.current = false;
+          followUps.current += 1;
+          setTimeout(() => void cloudSyncNow(), SYNC_DELAY);
+        }
       }
     };
     cloudRunning.current = run();
@@ -183,18 +192,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    // 首屏不等云端：本机数据一读出来就显示；账号、AI 设置和云同步在后台接上
     (async () => {
       try {
-        await Promise.all([reload(), loadLlmSettings()]);
-        // 云端账号登录时：开机先合并云端数据，再走自动上云
-        const user = await tcb.cloudUser();
-        setCloud({ ...NO_CLOUD, user, localMode: !user && tcb.localModeEnabled() });
-        if (user) await cloudSyncNow();
+        await reload();
       } catch (err) {
         console.error("calorie-ai-tracker: could not load data", err);
       } finally {
         setReady(true);
       }
+    })();
+    (async () => {
+      void loadLlmSettings();
+      const user = tcb.cloudUser();
+      setCloud({ ...NO_CLOUD, user, localMode: !user && tcb.localModeEnabled() });
+      // 登录用户：开机合并云端数据，合并完界面自动更新
+      if (user) await cloudSyncNow();
     })();
   }, [reload, cloudSyncNow]);
 
@@ -202,8 +215,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let cloudTimer: ReturnType<typeof setTimeout> | undefined;
     const off = db.onChange(() => {
-      // 云端同步写库触发的变更不回环触发上云
-      if (cloudRunning.current) return;
+      // 同步进行中的变更不会触发新一轮上传；记下来，等这一轮结束后补传
+      if (cloudRunning.current) {
+        dirtyDuringSync.current = true;
+        return;
+      }
+      followUps.current = 0;
       if (cloud.user) {
         clearTimeout(cloudTimer);
         cloudTimer = setTimeout(() => void cloudSyncNow(), SYNC_DELAY);

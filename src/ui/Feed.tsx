@@ -148,21 +148,46 @@ const feedFilter = {
   boardOpen: true,
 };
 
+/**
+ * 记录流、群友名单、打卡榜缓存在模块级：从详情返回、切页回来时直接用缓存，不发请求；
+ * 超过 CACHE_MS 再进页面才在后台重新拉（有旧数据就不转圈）。
+ */
+const CACHE_MS = 3 * 60_000;
+const feedKey = (uid: string | null, date: string | null) => `${uid ?? ""}|${date ?? ""}`;
+const feedCache = new Map<string, { items: tcb.FeedItem[]; at: number }>();
+const peopleCache: { list: tcb.PublicPeer[] | null; at: number } = { list: null, at: 0 };
+const boardCache = new Map<string, { rows: tcb.LeaderRow[]; at: number }>();
+
 export function Feed() {
   const { cloud } = useApp();
-  const [items, setItems] = useState<tcb.FeedItem[] | null>(null);
+  const uid = cloud.user?.uid;
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   /** 筛选：只看某人 / 只看某天（可组合）；null = 不筛选。 */
   const [filterUid, setFilterUidState] = useState(feedFilter.uid);
   const [filterDate, setFilterDateState] = useState(feedFilter.date);
+  const cacheKey = feedKey(filterUid, filterDate);
+  /** 列表数据，连同它对应的筛选条件：条件变了就不拿旧条件的列表充数。 */
+  const [data, setData] = useState<{ key: string; items: tcb.FeedItem[] } | null>(() => {
+    const cached = feedCache.get(cacheKey);
+    return cached ? { key: cacheKey, items: cached.items } : null;
+  });
+  const items = data?.key === cacheKey ? data.items : null;
+  /** 拉取期间筛选条件可能又变了，回来时据此判断这次结果还作不作数。 */
+  const keyRef = useRef(cacheKey);
+  keyRef.current = cacheKey;
   /** 筛选人用的公开名单 + 本周打卡榜。 */
-  const [people, setPeople] = useState<tcb.PublicPeer[] | null>(null);
-  const [board, setBoard] = useState<tcb.LeaderRow[] | null>(null);
+  const [people, setPeople] = useState<tcb.PublicPeer[] | null>(peopleCache.list);
+  const [board, setBoard] = useState<tcb.LeaderRow[] | null>(
+    () => boardCache.get(mondayOf())?.rows ?? null,
+  );
   const [boardOpen, setBoardOpenState] = useState(feedFilter.boardOpen);
   const chartRef = useRef<HTMLDivElement>(null);
   const [weekOffset, setWeekOffset] = useState(0);
   const weekStart = mondayOf(weekOffset);
+  /** 同上：周导航很快连点时，只认当前这一周的榜单结果。 */
+  const weekRef = useRef(weekStart);
+  weekRef.current = weekStart;
 
   // 写通到模块级：组件卸载后选择仍在，切页回来即恢复
   const setFilterUid = (v: string | null) => {
@@ -180,36 +205,79 @@ export function Feed() {
 
   const today = dayKey();
 
-  async function load() {
-    setError(null);
-    setRefreshing(true);
+  /** quiet=静默刷新：屏幕上已有旧数据，不转圈，失败也不打断。 */
+  async function load(quiet = false) {
+    const key = cacheKey;
+    if (!quiet) {
+      setError(null);
+      setRefreshing(true);
+    }
     try {
-      setItems(await tcb.getPublicFeed(30, filterUid ?? undefined, filterDate ?? undefined));
+      const list = await tcb.getPublicFeed(30, filterUid ?? undefined, filterDate ?? undefined);
+      feedCache.set(key, { items: list, at: Date.now() });
+      if (key === keyRef.current) setData({ key, items: list });
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      if (!quiet) setError(err instanceof Error ? err.message : String(err));
     } finally {
-      setRefreshing(false);
+      if (!quiet) setRefreshing(false);
     }
   }
-
-  useEffect(() => {
-    if (cloud.user) void load();
-    // biome-ignore 忽略：筛选条件或登录态变化时重新查询
-  }, [cloud.user, filterUid, filterDate]);
-
-  useEffect(() => {
+  function loadPeople() {
     tcb
       .listPublicUsers()
-      .then((list) => setPeople(list))
+      .then((list) => {
+        peopleCache.list = list;
+        peopleCache.at = Date.now();
+        setPeople(list);
+      })
       .catch(() => {});
+  }
+  function loadBoard(week: string) {
+    tcb
+      .getWeekLeaderboard(week)
+      .then((rows) => {
+        boardCache.set(week, { rows, at: Date.now() });
+        if (week === weekRef.current) setBoard(rows);
+      })
+      .catch(() => {
+        if (!boardCache.has(week) && week === weekRef.current) setBoard([]);
+      });
+  }
+  /** 手动刷新：记录流、群友名单、打卡榜一起拉。 */
+  function refresh() {
+    void load();
+    loadPeople();
+    loadBoard(weekStart);
+  }
+
+  // 换了筛选条件：这个条件下有缓存就先显示缓存
+  useEffect(() => {
+    const cached = feedCache.get(cacheKey);
+    if (cached) setData({ key: cacheKey, items: cached.items });
+  }, [cacheKey]);
+
+  useEffect(() => {
+    if (!uid) return;
+    const cached = feedCache.get(cacheKey);
+    // 刚拉过：直接用缓存，不发请求
+    if (cached && Date.now() - cached.at < CACHE_MS) return;
+    void load(!!cached); // 有旧数据就静默刷新，没有才转圈
+    // biome-ignore lint/correctness/useExhaustiveDependencies: 筛选条件或登录态变化时重新查询
+  }, [uid, filterUid, filterDate]);
+
+  useEffect(() => {
+    if (peopleCache.list && Date.now() - peopleCache.at < CACHE_MS) return;
+    loadPeople();
+    // biome-ignore lint/correctness/useExhaustiveDependencies: 只在进入页面时查一次
   }, []);
 
-  // 打卡榜独立于记录流：跟随周导航重新查询
+  // 打卡榜独立于记录流：跟随周导航重新查询；这一周有缓存就先显示
   useEffect(() => {
-    tcb
-      .getWeekLeaderboard(weekStart)
-      .then((rows) => setBoard(rows))
-      .catch(() => setBoard([]));
+    const cached = boardCache.get(weekStart);
+    if (cached) setBoard(cached.rows);
+    if (cached && Date.now() - cached.at < CACHE_MS) return;
+    loadBoard(weekStart);
+    // biome-ignore lint/correctness/useExhaustiveDependencies: 跟随周导航重新查询
   }, [weekStart]);
 
   /** 排行榜面板打开时渲染 ECharts 柱状图（按需加载 echarts，不进主包）。 */
@@ -291,7 +359,7 @@ export function Feed() {
           variant="ghost"
           icon="retry"
           disabled={refreshing}
-          onClick={() => void load()}
+          onClick={refresh}
           aria-label="刷新动态"
         >
           刷新

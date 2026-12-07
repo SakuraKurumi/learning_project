@@ -4,7 +4,7 @@ import * as tcb from "../cloud/tcb";
 import { entryTotals } from "../data/stats";
 import { Avatar, Comments } from "./Peers";
 import { Button, Icon, Spinner } from "./kit";
-import { go, href } from "./router";
+import { canGoBackInApp, go, href } from "./router";
 import { useApp } from "./state";
 
 const MEAL_LABELS: Record<string, string> = {
@@ -31,8 +31,37 @@ export function EntryDetail({ uid, date, id }: { uid: string; date: string; id: 
   const [info, setInfo] = useState<tcb.PublicDay | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // 大图灯箱占一层浏览器历史：系统返回先关大图，不会直接跳出本页
   const [viewing, setViewing] = useState<string | null>(null);
   const self = cloud.user?.uid === uid;
+
+  /** 返回：从列表点进来的就回到原来的位置；直接打开本页的退到动态列表。 */
+  function back() {
+    if (canGoBackInApp()) history.back();
+    else go({ name: "feed" }, { replace: true });
+  }
+  function openLightbox(photo: string) {
+    // 个别环境禁止加历史层：大图照常打开，只是系统返回会直接离开本页
+    try {
+      history.pushState({ lightbox: true }, "");
+    } catch {
+      // 忽略
+    }
+    setViewing(photo);
+  }
+  function closeLightbox() {
+    setViewing(null);
+    // 把灯箱那一层退掉，否则下次返回会多退一步
+    if (history.state?.lightbox) history.back();
+  }
+  useEffect(() => {
+    // 系统返回关掉灯箱时，历史层已经被退掉，这里只收界面
+    const onPop = () => {
+      if (!history.state?.lightbox) setViewing(null);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -102,11 +131,15 @@ export function EntryDetail({ uid, date, id }: { uid: string; date: string; id: 
 
   return (
     <>
-      {/* 顶部：返回天视图 + 作者 */}
+      {/* 顶部：返回上一页 + 作者 */}
       <div className="mb-4 flex items-center gap-3">
         <a
-          href={href({ name: "peers", uid, date })}
-          aria-label={`返回${self ? "我" : name}的当天记录`}
+          href={href({ name: "feed" })}
+          aria-label="返回"
+          onClick={(e) => {
+            e.preventDefault();
+            back();
+          }}
           className="rounded-lg p-1.5 text-stone-500 transition hover:bg-stone-200 dark:hover:bg-stone-800"
         >
           <Icon name="left" />
@@ -137,7 +170,7 @@ export function EntryDetail({ uid, date, id }: { uid: string; date: string; id: 
                 alt=""
                 loading="lazy"
                 className="w-full cursor-zoom-in rounded-xl object-cover"
-                onClick={() => setViewing(p)}
+                onClick={() => openLightbox(p)}
               />
             ))}
           </div>
@@ -192,8 +225,8 @@ export function EntryDetail({ uid, date, id }: { uid: string; date: string; id: 
           role="button"
           tabIndex={0}
           className="fixed inset-0 z-50 grid cursor-zoom-out place-items-center bg-stone-950/90 p-4"
-          onClick={() => setViewing(null)}
-          onKeyDown={(e) => e.key === "Escape" && setViewing(null)}
+          onClick={closeLightbox}
+          onKeyDown={(e) => e.key === "Escape" && closeLightbox()}
         >
           <img
             src={viewing}
