@@ -14,7 +14,7 @@ import { addDays, dayKey, formatDay, weekDays, weekStart as mondayOf } from "../
 import { Lightbox, useLightbox } from "./Lightbox";
 import { go } from "./router";
 import { ConfirmDialog } from "./Confirm";
-import { SPORT_CHECKIN_ADDED, openSportCheckin } from "./SportSheet";
+import { SPORT_CHECKIN_ADDED, SPORT_CHECKIN_REMOVED, openSportCheckin } from "./SportSheet";
 import { Button, Icon, PageTitle, Spinner } from "./kit";
 import { SportBadge, WEEKDAY_LABELS, clockLabel, dateLabel, sportOf } from "./sports";
 import { useApp } from "./state";
@@ -347,6 +347,8 @@ export function Sport() {
     try {
       await deleteSportCheckin(c.id);
       applyRemoved(c);
+      // 告诉动态页：这一条从缓存里拿掉，不用再查
+      window.dispatchEvent(new CustomEvent(SPORT_CHECKIN_REMOVED, { detail: { id: c.id } }));
       showToast(`已删除：${name}`);
     } catch (err) {
       showToast(

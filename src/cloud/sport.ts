@@ -100,6 +100,75 @@ export async function fetchMySport(
   };
 }
 
+/** 动态里的一条运动打卡：谁、什么运动、什么时候、备注、缩略图、评价数。 */
+export interface SportFeedItem {
+  uid: string;
+  nickname: string;
+  avatar: string | null;
+  id: string;
+  sport: string;
+  note: string;
+  dateKey: string;
+  time: number;
+  thumb: string | null;
+  commentCount: number;
+}
+
+/** 公开群友最近 N 天的运动打卡（新→旧，最多 24 条）；给了 uid / date 就是某人某一天的。 */
+export async function fetchSportFeed(
+  opts: { days?: number; uid?: string; date?: string } = {},
+): Promise<SportFeedItem[]> {
+  const res = await authedFetch(`/v1/rdb/rest/rpc/get_sport_feed`, {
+    method: "POST",
+    body: JSON.stringify({
+      p_days: opts.days ?? 30,
+      ...(opts.uid ? { p_uid: opts.uid } : {}),
+      ...(opts.date ? { p_date: opts.date } : {}),
+    }),
+  });
+  if (!res.ok) throw new Error(`运动动态加载失败（HTTP ${res.status}）`);
+  const rows = (await res.json().catch(() => null)) as Array<Record<string, unknown>> | null;
+  return (rows ?? []).map((r) => ({
+    uid: String(r.uid ?? ""),
+    nickname: (r.nickname as string) ?? "",
+    avatar: (r.avatar as string) ?? null,
+    id: String(r.id ?? ""),
+    sport: (r.sport as string) ?? "",
+    note: (r.note as string) ?? "",
+    dateKey: (r.date_key as string) ?? "",
+    time: Number(r.time ?? 0),
+    thumb: (r.thumb as string) ?? null,
+    commentCount: Number(r.comment_count ?? 0),
+  }));
+}
+
+export interface SportLeaderRow {
+  uid: string;
+  nickname: string;
+  avatar: string | null;
+  /** 这一周有运动的天数（一天打卡几次都算 1 天） */
+  days: number;
+  /** 这一周打卡的总次数 */
+  total: number;
+}
+
+/** 本周（自 weekStart 周一起）各公开群友的运动天数 / 次数排名：天数多的在前，0 天的也在榜上。 */
+export async function fetchSportLeaderboard(weekStart: string): Promise<SportLeaderRow[]> {
+  const res = await authedFetch(`/v1/rdb/rest/rpc/get_sport_week_leaderboard`, {
+    method: "POST",
+    body: JSON.stringify({ p_week_start: weekStart }),
+  });
+  if (!res.ok) throw new Error(`运动榜加载失败（HTTP ${res.status}）`);
+  const rows = (await res.json().catch(() => null)) as Array<Record<string, unknown>> | null;
+  return (rows ?? []).map((r) => ({
+    uid: String(r.uid ?? ""),
+    nickname: (r.nickname as string) ?? "",
+    avatar: (r.avatar as string) ?? null,
+    days: Number(r.days ?? 0),
+    total: Number(r.total ?? 0),
+  }));
+}
+
 /** 打卡。返回写入的那一条（写入的同时带回来，不用再查）。 */
 export async function addSportCheckin(input: {
   sport: string;
@@ -135,10 +204,9 @@ export async function addSportCheckin(input: {
 
 /** 删除自己的一条打卡（照片一起删）。 */
 export async function deleteSportCheckin(id: string): Promise<void> {
-  const res = await authedFetch(
-    `/v1/rdb/rest/sport_checkins?id=eq.${encodeURIComponent(id)}`,
-    { method: "DELETE" },
-  );
+  const res = await authedFetch(`/v1/rdb/rest/sport_checkins?id=eq.${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
   if (!res.ok && res.status !== 204) throw new Error(`删除失败（HTTP ${res.status}）`);
 }
 
@@ -150,7 +218,10 @@ export async function fetchSportCheckin(id: string): Promise<SportCheckinDetail 
     `/v1/rdb/rest/sport_checkins?id=eq.${encodeURIComponent(id)}&select=uid,${LIST_SELECT},photo`,
   );
   if (!res.ok) throw new Error(`读取这条打卡失败（HTTP ${res.status}）`);
-  const rows = (await res.json().catch(() => [])) as (Row & { photo: string | null; uid: string })[];
+  const rows = (await res.json().catch(() => [])) as (Row & {
+    photo: string | null;
+    uid: string;
+  })[];
   const r = rows?.[0];
   return r ? { ...toCheckin(r), photo: r.photo ?? null, uid: r.uid } : null;
 }
@@ -207,7 +278,11 @@ const PHOTO_QUALITY = 0.82;
 const THUMB_SIDE = 200;
 const THUMB_QUALITY = 0.72;
 
-async function resizeToDataUrl(bitmap: ImageBitmap, side: number, quality: number): Promise<string> {
+async function resizeToDataUrl(
+  bitmap: ImageBitmap,
+  side: number,
+  quality: number,
+): Promise<string> {
   const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
   const w = Math.max(1, Math.round(bitmap.width * scale));
   const h = Math.max(1, Math.round(bitmap.height * scale));

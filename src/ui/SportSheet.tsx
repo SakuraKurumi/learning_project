@@ -14,6 +14,9 @@ const OPEN_EVENT = "open-sport-checkin";
 /** 打卡成功后派发，detail.checkin 是写入的那一条：运动页据此就地更新，不用再查。 */
 export const SPORT_CHECKIN_ADDED = "sport-checkin-added";
 
+/** 删除成功后派发，detail.id 是删掉的那一条：动态页据此把它从缓存里拿掉。 */
+export const SPORT_CHECKIN_REMOVED = "sport-checkin-removed";
+
 /** 打开打卡面板，把卡记到 dateKey 这一天（今天，或补记的某一天）。 */
 export function openSportCheckin(dateKey: string): void {
   window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: { dateKey } }));
@@ -262,7 +265,12 @@ function SportCheckinSheet({ dateKey, onClose }: { dateKey: string; onClose: () 
         ) : null}
 
         {/* 没选运动时是灰的 */}
-        <Button className="mt-3 w-full" disabled={!sport || reading} busy={busy} onClick={() => void submit()}>
+        <Button
+          className="mt-3 w-full"
+          disabled={!sport || reading}
+          busy={busy}
+          onClick={() => void submit()}
+        >
           完成打卡
         </Button>
       </div>
