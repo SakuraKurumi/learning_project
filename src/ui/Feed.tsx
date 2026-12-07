@@ -1,7 +1,13 @@
 /** 群友动态：公开用户的饮食记录和运动打卡按时间混排（默认最近 30 天，新→旧；可按人/按日期/按类型筛选）。 */
-import { useEffect, useReducer, useRef, useState } from "react";
+import { type ReactNode, useEffect, useReducer, useRef, useState } from "react";
 import * as tcb from "../cloud/tcb";
-import { type SportCheckin, type SportFeedItem, fetchSportFeed } from "../cloud/sport";
+import {
+  type SportCheckin,
+  type SportFeedItem,
+  type SportLeaderRow,
+  fetchSportFeed,
+  fetchSportLeaderboard,
+} from "../cloud/sport";
 import { dayKey } from "../data/dates";
 import { Button, Icon, type IconName, PageTitle, Spinner } from "./kit";
 import { CalendarButton } from "./DateNav";
@@ -152,6 +158,10 @@ function fmtWeek(date: string): string {
 type FeedKind = "all" | "diet" | "sport";
 /** 要拉的数据类型 */
 type DataKind = "diet" | "sport";
+/** 榜单看哪一个 */
+type BoardTab = "diet" | "sport";
+/** 榜单收起时先显示前几名（项目负责人 2026-12-07 定：前 8 名） */
+const BOARD_TOP = 8;
 /** 混排后的一行：某一餐，或某一次运动打卡 */
 type FeedRow =
   | { kind: "diet"; key: string; time: number; item: tcb.FeedItem }
@@ -343,6 +353,62 @@ function DietCard({ f }: { f: tcb.FeedItem }) {
   );
 }
 
+/** 榜单里的一行数据：两个榜统一成这种样子，右边的数字各自拼好 */
+type BoardRowData = { uid: string; nickname: string; avatar: string | null; numbers: ReactNode };
+
+/** 榜单里的一行：名次（前三名金银铜）、头像、昵称（自己那行高亮并标「我」）、右边的数字。点一行进这个人的记录页。 */
+function BoardRow({
+  row,
+  rank,
+  self,
+  onOpen,
+}: {
+  row: BoardRowData;
+  rank: number;
+  self: boolean;
+  onOpen: () => void;
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onOpen}
+        className={`flex w-full items-center gap-2.5 rounded-lg px-1 py-1.5 text-left transition hover:bg-stone-100 dark:hover:bg-white/5 ${
+          self ? "bg-brand-50 dark:bg-brand-900/30" : ""
+        }`}
+      >
+        <span
+          className={`num w-6 shrink-0 text-center text-sm font-bold ${
+            rank === 1
+              ? "text-amber-400"
+              : rank === 2
+                ? "text-stone-300"
+                : rank === 3
+                  ? "text-orange-600"
+                  : "text-stone-500 dark:text-stone-500"
+          }`}
+        >
+          {rank}
+        </span>
+        {row.avatar ? (
+          <img src={row.avatar} alt="" className="size-7 shrink-0 rounded-full object-cover" />
+        ) : (
+          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-600 text-[11px] font-bold text-white">
+            {(row.nickname || "友").trim().slice(0, 1)}
+          </span>
+        )}
+        <span className="min-w-0 flex-1 truncate text-sm">
+          {row.nickname || "群友"}
+          {self ? (
+            <span className="ml-1 text-xs text-brand-700 dark:text-brand-300">（我）</span>
+          ) : null}
+        </span>
+        <span className="shrink-0 text-xs text-stone-500 dark:text-stone-400">{row.numbers}</span>
+      </button>
+    </li>
+  );
+}
+
 /** 动态里的运动卡片：和饮食卡片一个外壳，多一个项目图标，写「运动 · 跑步 · 20:15」。点进去是这一次运动的详情和评价。 */
 function SportCard({ f }: { f: SportFeedItem }) {
   const s = sportOf(f.sport);
@@ -392,6 +458,8 @@ const feedFilter = {
   uid: null as string | null,
   date: null as string | null,
   boardOpen: true,
+  boardTab: "diet" as BoardTab,
+  boardExpanded: false,
   kind: "all" as FeedKind,
 };
 
@@ -413,11 +481,15 @@ const sportCache = new Map<
 >();
 const peopleCache: { list: tcb.PublicPeer[] | null; at: number } = { list: null, at: 0 };
 const boardCache = new Map<string, { rows: tcb.LeaderRow[]; at: number }>();
+/** 运动榜的缓存（按周分开）：切到运动榜才拉 */
+const sportBoardCache = new Map<string, { rows: SportLeaderRow[]; at: number }>();
 
 /** 正在显示的动态页：缓存里的数字变了时让它们重画一遍。 */
 const feedViews = new Set<() => void>();
 /** 正在显示的动态页的「静默重拉」：缓存作废时顺手刷新，不用等下次进页面。 */
 let feedReload: (() => void) | null = null;
+/** 正在显示的动态页的「运动榜静默重拉」：我打了卡或删了卡时用。 */
+let boardReload: (() => void) | null = null;
 
 const COMMENT_ADDED = "diary-comment-added";
 
@@ -461,6 +533,9 @@ function onSportAdded(e: Event) {
     cached.items = [added, ...cached.items];
     changed = true;
   }
+  // 运动榜的数字会变：缓存作废，正开着运动榜就静默重拉
+  sportBoardCache.clear();
+  boardReload?.();
   if (changed) for (const update of feedViews) update();
 }
 
@@ -474,6 +549,9 @@ function onSportRemoved(e: Event) {
     if (rest.length !== cached.items.length) changed = true;
     cached.items = rest;
   }
+  // 运动榜的数字会变：缓存作废，正开着运动榜就静默重拉
+  sportBoardCache.clear();
+  boardReload?.();
   if (changed) for (const update of feedViews) update();
 }
 
@@ -521,18 +599,27 @@ export function Feed() {
   /** 拉取期间筛选条件可能又变了，回来时据此判断这次结果还作不作数。 */
   const keyRef = useRef(cacheKey);
   keyRef.current = cacheKey;
-  /** 筛选人用的公开名单 + 本周打卡榜。 */
+  /** 筛选人用的公开名单 + 榜单（饮食榜、运动榜）。 */
   const [people, setPeople] = useState<tcb.PublicPeer[] | null>(peopleCache.list);
   const [board, setBoard] = useState<tcb.LeaderRow[] | null>(
     () => boardCache.get(mondayOf())?.rows ?? null,
   );
+  const [sportBoard, setSportBoard] = useState<SportLeaderRow[] | null>(
+    () => sportBoardCache.get(mondayOf())?.rows ?? null,
+  );
   const [boardOpen, setBoardOpenState] = useState(feedFilter.boardOpen);
+  /** 榜单看哪一个、有没有展开全部 */
+  const [boardTab, setBoardTabState] = useState<BoardTab>(feedFilter.boardTab);
+  const [boardExpanded, setBoardExpandedState] = useState(feedFilter.boardExpanded);
   const chartRef = useRef<HTMLDivElement>(null);
   const [weekOffset, setWeekOffset] = useState(0);
   const weekStart = mondayOf(weekOffset);
   /** 同上：周导航很快连点时，只认当前这一周的榜单结果。 */
   const weekRef = useRef(weekStart);
   weekRef.current = weekStart;
+  /** 同上：很快地切榜时，只认当前这个榜的结果。 */
+  const boardTabRef = useRef(boardTab);
+  boardTabRef.current = boardTab;
 
   // 写通到模块级：组件卸载后选择仍在，切页回来即恢复
   const setFilterUid = (v: string | null) => {
@@ -546,6 +633,14 @@ export function Feed() {
   const setBoardOpen = (v: boolean) => {
     feedFilter.boardOpen = v;
     setBoardOpenState(v);
+  };
+  const setBoardTab = (v: BoardTab) => {
+    feedFilter.boardTab = v;
+    setBoardTabState(v);
+  };
+  const setBoardExpanded = (v: boolean) => {
+    feedFilter.boardExpanded = v;
+    setBoardExpandedState(v);
   };
   const setKind = (v: FeedKind) => {
     feedFilter.kind = v;
@@ -600,22 +695,36 @@ export function Feed() {
       })
       .catch(() => {});
   }
-  function loadBoard(week: string) {
-    tcb
-      .getWeekLeaderboard(week)
+  /** 拉某一周的榜单。tab = 拉哪个榜（只拉正在看的那个）。 */
+  function loadBoard(week: string, tab: BoardTab) {
+    // 回来时已经换了周或换了榜：这次结果只进缓存，不动屏幕
+    const current = () => week === weekRef.current && tab === boardTabRef.current;
+    if (tab === "diet") {
+      tcb
+        .getWeekLeaderboard(week)
+        .then((rows) => {
+          boardCache.set(week, { rows, at: Date.now() });
+          if (current()) setBoard(rows);
+        })
+        .catch(() => {
+          if (!boardCache.has(week) && current()) setBoard([]);
+        });
+      return;
+    }
+    fetchSportLeaderboard(week)
       .then((rows) => {
-        boardCache.set(week, { rows, at: Date.now() });
-        if (week === weekRef.current) setBoard(rows);
+        sportBoardCache.set(week, { rows, at: Date.now() });
+        if (current()) setSportBoard(rows);
       })
       .catch(() => {
-        if (!boardCache.has(week) && week === weekRef.current) setBoard([]);
+        if (!sportBoardCache.has(week) && current()) setSportBoard([]);
       });
   }
-  /** 手动刷新：记录流、群友名单、打卡榜一起拉。 */
+  /** 手动刷新：记录流、群友名单、正在看的那个榜一起拉。 */
   function refresh() {
     void load();
     loadPeople();
-    loadBoard(weekStart);
+    if (boardOpen) loadBoard(weekStart, boardTab);
   }
 
   // 换了筛选条件：这个条件下有缓存就先显示缓存
@@ -673,19 +782,54 @@ export function Feed() {
     loadPeopleRef.current();
   }, []);
 
-  // 打卡榜独立于记录流：跟随周导航重新查询；这一周有缓存就先显示
-  const loadBoardRef = useRef<(week: string) => void>(() => {});
-  loadBoardRef.current = (week) => loadBoard(week);
+  /** 经 ref 调用：周导航、切榜以后，拉榜单用的总是最新的函数 */
+  const loadBoardRef = useRef<(week: string, tab: BoardTab) => void>(() => {});
+  loadBoardRef.current = (week, tab) => loadBoard(week, tab);
+
+  // 榜单独立于记录流：跟随周导航重新查询，只拉正在看的那个榜；这一周有缓存就先显示。面板关着时不拉
   useEffect(() => {
+    if (!boardOpen || boardTab !== "diet") return;
     const cached = boardCache.get(weekStart);
     if (cached) setBoard(cached.rows);
     if (cached && Date.now() - cached.at < CACHE_MS) return;
-    loadBoardRef.current(weekStart);
-  }, [weekStart]);
+    loadBoardRef.current(weekStart, "diet");
+  }, [weekStart, boardTab, boardOpen]);
 
-  /** 排行榜面板打开时渲染 ECharts 柱状图（按需加载 echarts，不进主包）。 */
   useEffect(() => {
-    if (!boardOpen || !board?.length || !chartRef.current) return;
+    if (!boardOpen || boardTab !== "sport") return;
+    const cached = sportBoardCache.get(weekStart);
+    if (cached) setSportBoard(cached.rows);
+    if (cached && Date.now() - cached.at < CACHE_MS) return;
+    loadBoardRef.current(weekStart, "sport");
+  }, [weekStart, boardTab, boardOpen]);
+
+  // 我打了卡或删了卡：运动榜的数字会变（缓存已作废），正开着运动榜就静默重拉
+  useEffect(() => {
+    boardReload = () => {
+      if (feedFilter.boardOpen && feedFilter.boardTab === "sport")
+        loadBoardRef.current(weekRef.current, "sport");
+    };
+    return () => {
+      boardReload = null;
+    };
+  }, []);
+
+  /**
+   * 榜单展开时渲染 ECharts 柱状图（按需加载 echarts，不进主包）。
+   * 饮食榜 = 打卡天数 / 达标天数；运动榜 = 运动天数 / 运动次数。
+   */
+  useEffect(() => {
+    const source = boardTab === "diet" ? board : sportBoard;
+    if (!boardOpen || !boardExpanded || !source?.length || !chartRef.current) return;
+    const diet = boardTab === "diet";
+    const first = diet ? (board ?? []).map((r) => r.logged) : (sportBoard ?? []).map((r) => r.days);
+    const second = diet
+      ? (board ?? []).map((r) => r.onTarget)
+      : (sportBoard ?? []).map((r) => r.total);
+    const series = [
+      { name: diet ? "打卡天数" : "运动天数", data: first, color: "#38917f" },
+      { name: diet ? "达标天数" : "运动次数", data: second, color: "#d9a441" },
+    ];
     let chart: { dispose: () => void; resize: () => void; setOption: (o: unknown) => void } | null =
       null;
     let cancelled = false;
@@ -698,13 +842,13 @@ export function Feed() {
         grid: { left: 6, right: 6, top: 26, bottom: 2, containLabel: true },
         tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
         legend: {
-          data: ["打卡天数", "达标天数"],
+          data: series.map((s) => s.name),
           textStyle: { color: "#a3a3a3", fontSize: 11 },
           top: 0,
         },
         xAxis: {
           type: "category",
-          data: board.map((r) => (r.nickname || "群友").slice(0, 5)),
+          data: source.map((r) => (r.nickname || "群友").slice(0, 5)),
           axisLabel: { color: "#a3a3a3", fontSize: 10, interval: 0, rotate: 28 },
           axisLine: { lineStyle: { color: "rgba(163,163,163,0.4)" } },
         },
@@ -714,22 +858,13 @@ export function Feed() {
           axisLabel: { color: "#a3a3a3", fontSize: 10 },
           splitLine: { lineStyle: { color: "rgba(163,163,163,0.15)" } },
         },
-        series: [
-          {
-            name: "打卡天数",
-            type: "bar",
-            data: board.map((r) => r.logged),
-            itemStyle: { color: "#38917f", borderRadius: [4, 4, 0, 0] },
-            barMaxWidth: 18,
-          },
-          {
-            name: "达标天数",
-            type: "bar",
-            data: board.map((r) => r.onTarget),
-            itemStyle: { color: "#d9a441", borderRadius: [4, 4, 0, 0] },
-            barMaxWidth: 18,
-          },
-        ],
+        series: series.map((s) => ({
+          name: s.name,
+          type: "bar",
+          data: s.data,
+          itemStyle: { color: s.color, borderRadius: [4, 4, 0, 0] },
+          barMaxWidth: 18,
+        })),
       });
       window.addEventListener("resize", onResize);
     })();
@@ -738,7 +873,7 @@ export function Feed() {
       window.removeEventListener("resize", onResize);
       chart?.dispose();
     };
-  }, [boardOpen, board]);
+  }, [boardOpen, boardExpanded, boardTab, board, sportBoard]);
 
   /** 饮食和运动按时间混在一起，新的在最上面；null = 要看的数据还在加载。 */
   const rows = mixRows(
@@ -747,6 +882,35 @@ export function Feed() {
     kindsOf(kind),
     !filterDate,
   );
+
+  /** 正在看的那个榜的行（饮食榜、运动榜统一成一种样子，右边的数字各自拼）；null = 还在加载。 */
+  const boardRows: BoardRowData[] | null =
+    boardTab === "diet"
+      ? (board?.map((r) => ({
+          uid: r.uid,
+          nickname: r.nickname,
+          avatar: r.avatar,
+          numbers: (
+            <>
+              打卡{" "}
+              <b className={`num ${r.logged ? "text-brand-700 dark:text-brand-400" : ""}`}>
+                {r.logged}
+              </b>{" "}
+              天 · 达标 {r.onTarget} 天
+            </>
+          ),
+        })) ?? null)
+      : (sportBoard?.map((r) => ({
+          uid: r.uid,
+          nickname: r.nickname,
+          avatar: r.avatar,
+          numbers: (
+            <>
+              <b className="num text-brand-700 dark:text-brand-400">{r.days}</b> 天 ·{" "}
+              <b className="num text-brand-700 dark:text-brand-400">{r.total}</b> 次
+            </>
+          ),
+        })) ?? null);
 
   if (!cloud.user) {
     return (
@@ -850,57 +1014,70 @@ export function Feed() {
         </div>
       </div>
 
-      {boardOpen && board ? (
+      {boardOpen && boardRows ? (
         <section className="card mb-3 grid gap-3 p-3">
-          <div ref={chartRef} className="h-52 w-full" />
+          {/* 饮食榜 | 运动榜：周导航两个榜共用 */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              aria-pressed={boardTab === "diet"}
+              onClick={() => setBoardTab("diet")}
+              className={`chip ${
+                boardTab === "diet"
+                  ? "border-brand-500 text-brand-700 dark:border-brand-500 dark:text-brand-400"
+                  : ""
+              }`}
+            >
+              饮食榜
+            </button>
+            <button
+              type="button"
+              aria-pressed={boardTab === "sport"}
+              onClick={() => setBoardTab("sport")}
+              className={`chip ${
+                boardTab === "sport"
+                  ? "border-brand-500 text-brand-700 dark:border-brand-500 dark:text-brand-400"
+                  : ""
+              }`}
+            >
+              运动榜
+            </button>
+          </div>
+          {/* 点「展开全部」才显示柱状图 */}
+          {boardExpanded ? <div ref={chartRef} className="h-52 w-full" /> : null}
           <div className="flex items-baseline justify-between border-t border-stone-100 px-1 pt-2 dark:border-stone-800">
-            <h2 className="text-sm font-semibold">本周打卡榜</h2>
-            <span className="text-xs text-stone-400">打卡天数 · 达标天数</span>
+            <h2 className="text-sm font-semibold">
+              {boardTab === "diet" ? "本周打卡榜" : "本周运动榜"}
+            </h2>
+            <span className="text-xs text-stone-400">
+              {boardTab === "diet" ? "打卡天数 · 达标天数" : "运动天数 · 运动次数"}
+            </span>
           </div>
           <ul>
-            {board.map((row, i) => (
-              <li key={row.uid}>
-                <button
-                  type="button"
-                  onClick={() => go({ name: "peers", uid: row.uid, date: today })}
-                  className="flex w-full items-center gap-2.5 rounded-lg px-1 py-1.5 text-left transition hover:bg-stone-100 dark:hover:bg-white/5"
-                >
-                  <span
-                    className={`num w-6 shrink-0 text-center text-sm font-bold ${
-                      i === 0
-                        ? "text-amber-400"
-                        : i === 1
-                          ? "text-stone-300"
-                          : i === 2
-                            ? "text-orange-600"
-                            : "text-stone-500 dark:text-stone-500"
-                    }`}
-                  >
-                    {i + 1}
-                  </span>
-                  {row.avatar ? (
-                    <img
-                      src={row.avatar}
-                      alt=""
-                      className="size-7 shrink-0 rounded-full object-cover"
-                    />
-                  ) : (
-                    <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-600 text-[11px] font-bold text-white">
-                      {(row.nickname || "友").trim().slice(0, 1)}
-                    </span>
-                  )}
-                  <span className="min-w-0 flex-1 truncate text-sm">{row.nickname || "群友"}</span>
-                  <span className="shrink-0 text-xs text-stone-500 dark:text-stone-400">
-                    打卡{" "}
-                    <b className={`num ${row.logged ? "text-brand-700 dark:text-brand-400" : ""}`}>
-                      {row.logged}
-                    </b>{" "}
-                    天 · 达标 {row.onTarget} 天
-                  </span>
-                </button>
-              </li>
+            {boardRows.slice(0, boardExpanded ? boardRows.length : BOARD_TOP).map((row, i) => (
+              <BoardRow
+                key={row.uid}
+                row={row}
+                rank={i + 1}
+                self={row.uid === uid}
+                onOpen={() => go({ name: "peers", uid: row.uid, date: today })}
+              />
             ))}
           </ul>
+          {boardRows.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => setBoardExpanded(!boardExpanded)}
+              aria-expanded={boardExpanded}
+              className="mx-auto rounded-lg px-3 py-1 text-xs font-medium text-brand-700 transition hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-900/30"
+            >
+              {!boardExpanded
+                ? boardRows.length > BOARD_TOP
+                  ? `展开全部（${boardRows.length} 人）▾`
+                  : "展开图表 ▾"
+                : "收起 ▴"}
+            </button>
+          ) : null}
         </section>
       ) : null}
 
