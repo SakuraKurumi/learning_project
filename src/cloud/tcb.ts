@@ -272,6 +272,33 @@ export async function updateNickname(nickname: string): Promise<void> {
   if (!res.ok) throw new Error(`昵称修改失败（HTTP ${res.status}）`);
 }
 
+/** 向账号绑定的邮箱发送改密验证码（需已绑定邮箱，否则接口会报错）。 */
+export async function sendPasswordCode(): Promise<void> {
+  const res = await authedFetch(`/auth/v1/user/reauthenticate`, {
+    method: "POST",
+    body: JSON.stringify({ verify_opt: "email_code" }),
+  });
+  if (!res.ok) {
+    const detail = (await res.json().catch(() => null)) as { error_description?: string } | null;
+    throw new Error(detail?.error_description || `验证码发送失败（HTTP ${res.status}）`);
+  }
+}
+
+/** 用邮箱验证码 + 新密码修改密码（成功后其他设备会被退出登录）。 */
+export async function updatePasswordWithCode(
+  verifyCode: string,
+  newPassword: string,
+): Promise<void> {
+  const res = await authedFetch(`/auth/v1/user/password`, {
+    method: "PATCH",
+    body: JSON.stringify({ verify_code: verifyCode, new_password: newPassword }),
+  });
+  if (!res.ok) {
+    const detail = (await res.json().catch(() => null)) as { error_description?: string } | null;
+    throw new Error(detail?.error_description || `密码修改失败（HTTP ${res.status}）`);
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /* 群友公开记录与评价                                                   */
 /* ------------------------------------------------------------------ */
