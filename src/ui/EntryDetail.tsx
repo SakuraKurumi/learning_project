@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import * as tcb from "../cloud/tcb";
 import { entryTotals } from "../data/stats";
 import { Avatar, Comments } from "./Peers";
+import { Lightbox, useLightbox } from "./Lightbox";
 import { Button, Icon, Spinner } from "./kit";
 import { canGoBackInApp, go, href } from "./router";
 import { useApp } from "./state";
@@ -31,8 +32,8 @@ export function EntryDetail({ uid, date, id }: { uid: string; date: string; id: 
   const [info, setInfo] = useState<tcb.PublicDay | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  // 大图灯箱占一层浏览器历史：系统返回先关大图，不会直接跳出本页
-  const [viewing, setViewing] = useState<string | null>(null);
+  // 大图灯箱（和运动详情页共用一个）：占一层浏览器历史，系统返回先关大图，不会直接跳出本页
+  const lb = useLightbox();
   const self = cloud.user?.uid === uid;
 
   /** 返回：从列表点进来的就回到原来的位置；直接打开本页的退到动态列表。 */
@@ -40,28 +41,6 @@ export function EntryDetail({ uid, date, id }: { uid: string; date: string; id: 
     if (canGoBackInApp()) history.back();
     else go({ name: "feed" }, { replace: true });
   }
-  function openLightbox(photo: string) {
-    // 个别环境禁止加历史层：大图照常打开，只是系统返回会直接离开本页
-    try {
-      history.pushState({ lightbox: true }, "");
-    } catch {
-      // 忽略
-    }
-    setViewing(photo);
-  }
-  function closeLightbox() {
-    setViewing(null);
-    // 把灯箱那一层退掉，否则下次返回会多退一步
-    if (history.state?.lightbox) history.back();
-  }
-  useEffect(() => {
-    // 系统返回关掉灯箱时，历史层已经被退掉，这里只收界面
-    const onPop = () => {
-      if (!history.state?.lightbox) setViewing(null);
-    };
-    window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
-  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -170,7 +149,7 @@ export function EntryDetail({ uid, date, id }: { uid: string; date: string; id: 
                 alt=""
                 loading="lazy"
                 className="w-full cursor-zoom-in rounded-xl object-cover"
-                onClick={() => openLightbox(p)}
+                onClick={() => lb.open(p)}
               />
             ))}
           </div>
@@ -221,21 +200,7 @@ export function EntryDetail({ uid, date, id }: { uid: string; date: string; id: 
       </div>
 
       {/* 大图灯箱 */}
-      {viewing ? (
-        <div
-          role="button"
-          tabIndex={0}
-          className="fixed inset-0 z-50 grid cursor-zoom-out place-items-center bg-stone-950/90 p-4"
-          onClick={closeLightbox}
-          onKeyDown={(e) => e.key === "Escape" && closeLightbox()}
-        >
-          <img
-            src={viewing}
-            alt="查看大图"
-            className="max-h-full max-w-full rounded-xl object-contain"
-          />
-        </div>
-      ) : null}
+      {lb.viewing ? <Lightbox src={lb.viewing} onClose={lb.close} /> : null}
     </>
   );
 }

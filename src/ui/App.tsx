@@ -15,6 +15,9 @@ import { Peers } from "./Peers";
 import { ProfileModal } from "./ProfileModal";
 import { href, type Route, useRoute } from "./router";
 import { Settings } from "./Settings";
+import { Sport } from "./Sport";
+import { SportDetail } from "./SportDetail";
+import { SportSheetHost } from "./SportSheet";
 import { useApp } from "./state";
 import { Week } from "./Week";
 
@@ -100,11 +103,12 @@ function LoginView({ onSkip }: { onSkip?: () => void } = {}) {
 
 const NAV: { route: Route; label: string; icon: IconName; match: Route["name"][] }[] = [
   { route: { name: "day" }, label: "今天", icon: "today", match: ["day", "edit"] },
-  { route: { name: "week" }, label: "本周", icon: "week", match: ["week"] },
+  { route: { name: "week" }, label: "本周", icon: "week", match: ["week", "coach"] },
   { route: { name: "feed" }, label: "动态", icon: "feed", match: ["feed"] },
   { route: { name: "log" }, label: "记一餐", icon: "plus", match: ["log"] },
   { route: { name: "goals" }, label: "目标", icon: "target", match: ["goals"] },
-  { route: { name: "coach" }, label: "AI 教练", icon: "chat", match: ["coach"] },
+  // 底部栏原来这一格是「AI 教练」；教练功能没删，入口是「本周」页底部的按钮和 #/coach
+  { route: { name: "sport" }, label: "运动", icon: "run", match: ["sport", "sportEntry"] },
   { route: { name: "peers" }, label: "群友", icon: "users", match: ["peers"] },
 ];
 
@@ -124,6 +128,10 @@ function View({ route }: { route: Route }) {
       return <Peers uid={route.uid} date={route.date} />;
     case "entry":
       return <EntryDetail uid={route.uid} date={route.date} id={route.id} />;
+    case "sport":
+      return <Sport />;
+    case "sportEntry":
+      return <SportDetail uid={route.uid} date={route.date} id={route.id} />;
     case "feed":
       return <Feed />;
     case "settings":
@@ -187,8 +195,8 @@ export function App() {
     };
   }, [cloudUid]);
 
-  // 未登录（本地模式）也保留群友入口，点进去提示登录
-  const nav = NAV;
+  // 未登录（本地模式）也保留群友入口，点进去提示登录；运动打卡按需求文档：没登录就不显示入口
+  const nav = cloud.user ? NAV : NAV.filter((n) => n.route.name !== "sport");
 
   // 登录门禁：未登录且未选「跳过登录」时只显示登录页（登录后数据自动上云）
   if (!cloud.user && !cloud.localMode) {
@@ -284,7 +292,7 @@ export function App() {
         className="fixed inset-x-0 bottom-0 z-20 border-t border-stone-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden dark:border-stone-800 dark:bg-stone-950/95"
         aria-label="Main"
       >
-        <div className="grid grid-cols-7">
+        <div className="grid" style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}>
           {nav.map((n) => {
             const active = n.match.includes(route.name);
             const log = n.route.name === "log";
@@ -315,6 +323,8 @@ export function App() {
       {profileOpen ? (
         <ProfileModal open onClose={() => setProfileOpen(false)} />
       ) : null}
+      {/* 运动打卡面板：从今天页或运动页的按钮打开 */}
+      <SportSheetHost />
       {loginOpen && !cloud.user ? (
         <div className="fixed inset-0 z-50 overflow-auto bg-stone-50 dark:bg-stone-950">
           <LoginView onSkip={() => setLoginOpen(false)} />

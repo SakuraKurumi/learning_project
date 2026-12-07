@@ -10,6 +10,8 @@ export type Route =
   | { name: "coach"; ask?: string }
   | { name: "peers"; uid?: string; date?: string }
   | { name: "entry"; uid: string; date: string; id: string }
+  | { name: "sport" }
+  | { name: "sportEntry"; uid: string; date: string; id: string }
   | { name: "feed" }
   | { name: "settings" };
 
@@ -41,15 +43,21 @@ export function parseRoute(hash: string): Route {
         ? { name: "peers", uid, date: d }
         : { name: "peers", uid };
     }
-    case "entry": {
+    case "entry":
+    case "sport-entry": {
       const p = new URLSearchParams(query);
       const uid = p.get("uid");
       const d = p.get("date");
       const id = p.get("id");
-      return uid && d && DATE.test(d) && id
-        ? { name: "entry", uid, date: d, id }
-        : { name: "peers" };
+      if (!uid || !d || !DATE.test(d) || !id) {
+        return name === "sport-entry" ? { name: "sport" } : { name: "peers" };
+      }
+      return name === "sport-entry"
+        ? { name: "sportEntry", uid, date: d, id }
+        : { name: "entry", uid, date: d, id };
     }
+    case "sport":
+      return { name: "sport" };
     case "feed":
       return { name: "feed" };
     case "settings":
@@ -78,13 +86,17 @@ export function href(route: Route): string {
       const q = p.toString();
       return q ? `#/peers?${q}` : "#/peers";
     }
-    case "entry": {
+    case "entry":
+    case "sportEntry": {
       const p = new URLSearchParams();
       p.set("uid", route.uid);
       p.set("date", route.date);
       p.set("id", route.id);
-      return `#/entry?${p.toString()}`;
+      const page = route.name === "sportEntry" ? "sport-entry" : "entry";
+      return `#/${page}?${p.toString()}`;
     }
+    case "sport":
+      return "#/sport";
     default:
       return `#/${route.name}`;
   }

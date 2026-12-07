@@ -334,7 +334,7 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
           <div className="min-w-0">
             <div className="text-sm font-medium">公开我的饮食记录</div>
             <div className="text-xs text-stone-500 dark:text-stone-400">
-              公开后你的每餐会自动出现在群友的「动态」页和「群友」页（不含 AI 教练聊天）
+              公开后你的每餐和运动打卡会自动出现在群友的「动态」页和「群友」页（不含 AI 教练聊天）
             </div>
           </div>
           <button

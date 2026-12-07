@@ -43,23 +43,47 @@ const ICONS = {
     "M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Zm10 3a3 3 0 1 1 0-6 3 3 0 0 1 0 6Z",
   eyeoff:
     "m2 2 20 20M6.7 6.7C4.6 8.1 3 10.4 2 12s3 7 10 7c2.1 0 4-.6 5.6-1.7M9.9 9.9a3 3 0 0 0 4.2 4.2M14.5 14.5a3 3 0 0 0-4.2-4.2M10 4c.7-.1 1.3 0 2 0 7 0 10 7 10 7-.5 1-1.1 2-1.8 2.9",
+  // 运动图标：Tabler Icons 3.31.0（MIT），取自旧运动打卡网页；羽毛球 Tabler 没有，用 IconPark（Apache-2.0，48×48 画布）
+  run: "M13 4m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M4 17l5 1l.75 -1.5 M15 21l0 -4l-4 -3l1 -6 M7 12l0 -3l5 -1l3 3l3 1",
+  barbell:
+    "M2 12h1 M6 8h-2a1 1 0 0 0 -1 1v6a1 1 0 0 0 1 1h2 M6 7v10a1 1 0 0 0 1 1h1a1 1 0 0 0 1 -1v-10a1 1 0 0 0 -1 -1h-1a1 1 0 0 0 -1 1z M9 12h6 M15 7v10a1 1 0 0 0 1 1h1a1 1 0 0 0 1 -1v-10a1 1 0 0 0 -1 -1h-1a1 1 0 0 0 -1 1z M18 8h2a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-2 M22 12h-1",
+  basketball:
+    "M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M5.65 5.65l12.7 12.7 M5.65 18.35l12.7 -12.7 M12 3a9 9 0 0 0 9 9 M3 12a9 9 0 0 1 9 9",
+  bike: "M5 18m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0 M19 18m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0 M12 19l0 -4l-3 -3l5 -4l2 3l3 0 M17 5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+  jumprope:
+    "M6 14v-6a3 3 0 1 1 6 0v8a3 3 0 0 0 6 0v-6 M16 3m0 2a2 2 0 0 1 2 -2h0a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h0a2 2 0 0 1 -2 -2z M4 14m0 2a2 2 0 0 1 2 -2h0a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h0a2 2 0 0 1 -2 -2z",
+  badminton: {
+    box: 48,
+    stroke: 3.6,
+    d: "M19.5 44C21.99 44 24 41.99 24 39.5V19H20L15 39.5C15 41.99 17.01 44 19.5 44Z M20.0004 19H16.0004L6.68045 37.9C5.57045 40.51 7.16045 43.64 9.98045 43.97C10.1504 43.99 10.3204 44 10.5004 44C12.9904 44 15.0004 41.99 15.0004 39.5 M28.5 44C26.01 44 24 41.99 24 39.5V19H28L33 39.5C33 41.99 30.99 44 28.5 44Z M28 19H32L41.32 37.9C42.43 40.51 40.84 43.64 38.02 43.97C37.85 43.99 37.68 44 37.5 44C35.01 44 33 41.99 33 39.5 M16.06 13C16.02 12.67 16 12.34 16 12C16 7.58 19.58 4 24 4C28.42 4 32 7.58 32 12C32 12.34 31.98 12.67 31.94 13H16.06Z",
+  },
+  swim: "M16 9m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M6 11l4 -2l3.5 3l-1.5 2 M3 16.75a2.4 2.4 0 0 0 1 .25a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 1 -.25",
+  walk: "M13 4m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M7 21l3 -4 M16 21l-2 -4l-3 -3l1 -6 M6 12l2 -3l4 -1l3 3l3 1",
+  yoga: "M12 4m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M4 20h4l1.5 -3 M17 20l-1 -5h-5l1 -7 M4 10l4 -1l4 -1l4 1.5l4 1.5",
+  mountain:
+    "M3 20h18l-6.921 -14.612a2.3 2.3 0 0 0 -4.158 0l-6.921 14.612z M7.5 11l2 2.5l2.5 -2.5l2 3l2.5 -2",
 } as const;
+
+/** 多数图标是 24×24 画布上的一条路径；来自别的图标库的可以带自己的画布大小和线宽。 */
+type IconDef = string | { d: string; box: number; stroke: number };
 
 export type IconName = keyof typeof ICONS;
 
 export function Icon({ name, className = "size-5" }: { name: IconName; className?: string }) {
+  const def: IconDef = ICONS[name];
+  const box = typeof def === "string" ? 24 : def.box;
   return (
     <svg
-      viewBox="0 0 24 24"
+      viewBox={`0 0 ${box} ${box}`}
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth={typeof def === "string" ? 1.8 : def.stroke}
       strokeLinecap="round"
       strokeLinejoin="round"
       className={className}
       aria-hidden="true"
     >
-      <path d={ICONS[name]} />
+      <path d={typeof def === "string" ? def : def.d} />
     </svg>
   );
 }

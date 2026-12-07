@@ -8,6 +8,7 @@ import * as tcb from "../cloud/tcb";
 import { DateNav } from "./DateNav";
 import { Button, Icon, MacroBars, MacroLine, Ring } from "./kit";
 import { ProfileModal } from "./ProfileModal";
+import { openSportCheckin } from "./SportSheet";
 import { useLogStore } from "./Log";
 import { go, href } from "./router";
 import { useApp } from "./state";
@@ -126,15 +127,28 @@ export function Day({ date }: { date?: string | undefined }) {
         <Ring value={totals.kcal} goal={goals.kcal} />
         <div className="w-full flex-1">
           <MacroBars totals={totals} goals={goals} />
+          {/* 记一餐 + 运动打卡并排，各占一半；运动打卡要登录，未来日期两个都不显示 */}
           {day <= today ? (
-            <Button
-              className="mt-5 w-full sm:w-auto"
-              variant="accent-outline"
-              icon="plus"
-              onClick={() => go({ name: "log", ...(day !== today ? { date: day } : {}) })}
-            >
-              记一餐
-            </Button>
+            <div className="mt-5 flex gap-3">
+              <Button
+                className="flex-1"
+                variant="accent-outline"
+                icon="plus"
+                onClick={() => go({ name: "log", ...(day !== today ? { date: day } : {}) })}
+              >
+                记一餐
+              </Button>
+              {cloud.user ? (
+                <Button
+                  className="flex-1"
+                  variant="accent-outline"
+                  icon="run"
+                  onClick={() => openSportCheckin(day)}
+                >
+                  运动打卡
+                </Button>
+              ) : null}
+            </div>
           ) : null}
         </div>
       </section>

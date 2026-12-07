@@ -1,0 +1,238 @@
+/**
+ * 运动打卡：单独一张表 sport_checkins（一次打卡一行），走 HTTP 网关，权限靠数据库的行级规则——
+ * 能看到自己的和公开群友的，增、删只能是自己的。
+ * 不进「每人一整包」的同步数据；列表只带缩略图，大图点开才取。
+ */
+import { authedFetch, cloudUser, listPublicUsers } from "./tcb";
+
+export interface SportCheckin {
+  id: string;
+  /** 项目代码，见 ui/sports.tsx */
+  sport: string;
+  note: string;
+  /** 归属日期 YYYY-MM-DD：打卡时手机上的日期；补记时是补到的那一天 */
+  dateKey: string;
+  /** 打卡时刻（毫秒时间戳） */
+  time: number;
+  /** 缩略图（长边 200） */
+  thumb: string | null;
+  createdAt: string;
+  /** 这一条的评价数（根评价 + 回复） */
+  commentCount: number;
+}
+
+interface Row {
+  id: string;
+  sport: string;
+  note: string | null;
+  date_key: string;
+  time: number;
+  thumb: string | null;
+  created_at: string;
+  comment_count?: number;
+}
+
+function toCheckin(r: Row): SportCheckin {
+  return {
+    id: r.id,
+    sport: r.sport,
+    note: r.note ?? "",
+    dateKey: r.date_key,
+    time: Number(r.time),
+    thumb: r.thumb ?? null,
+    createdAt: r.created_at,
+    commentCount: Number(r.comment_count ?? 0),
+  };
+}
+
+/** 运动的评价存在评价表里，entry_id 写成 'sport:' + 打卡 id：和某一餐的评价共用一张表，靠前缀区分。 */
+export const sportCommentKey = (checkinId: string) => `sport:${checkinId}`;
+
+const LIST_SELECT = "id,sport,note,date_key,time,thumb,created_at";
+
+/** 我的运动：今天、本周、本月、我的记录，一次拿回。 */
+export interface MySport {
+  /** 显示的这一周里有运动的日子和当天的次数 */
+  week: { dateKey: string; count: number }[];
+  month: { days: number; total: number; bySport: { sport: string; count: number }[] };
+  today: SportCheckin[];
+  /** 我的记录（按日期从近到远），从 offset 起的一页 */
+  recent: SportCheckin[];
+  /** 后面还有没有更多 */
+  more: boolean;
+}
+
+/** 读我的运动（1 次请求）。weekStart = 周一 YYYY-MM-DD；month = YYYY-MM；today = 手机上的今天。 */
+export async function fetchMySport(
+  weekStart: string,
+  month: string,
+  today: string,
+  offset = 0,
+): Promise<MySport> {
+  const res = await authedFetch(`/v1/rdb/rest/rpc/get_my_sport`, {
+    method: "POST",
+    body: JSON.stringify({
+      p_week_start: weekStart,
+      p_month: month,
+      p_today: today,
+      p_offset: offset,
+      p_limit: 20,
+    }),
+  });
+  if (!res.ok) throw new Error(`读取运动记录失败（HTTP ${res.status}）`);
+  const b = (await res.json().catch(() => null)) as {
+    week?: { date_key: string; count: number }[];
+    month?: { days?: number; total?: number; by_sport?: { sport: string; count: number }[] };
+    today?: Row[];
+    recent?: Row[];
+    more?: boolean;
+  } | null;
+  return {
+    week: (b?.week ?? []).map((w) => ({ dateKey: w.date_key, count: Number(w.count) })),
+    month: {
+      days: Number(b?.month?.days ?? 0),
+      total: Number(b?.month?.total ?? 0),
+      bySport: (b?.month?.by_sport ?? []).map((s) => ({ sport: s.sport, count: Number(s.count) })),
+    },
+    today: (b?.today ?? []).map(toCheckin),
+    recent: (b?.recent ?? []).map(toCheckin),
+    more: !!b?.more,
+  };
+}
+
+/** 打卡。返回写入的那一条（写入的同时带回来，不用再查）。 */
+export async function addSportCheckin(input: {
+  sport: string;
+  note: string;
+  dateKey: string;
+  thumb?: string | null;
+  photo?: string | null;
+}): Promise<SportCheckin> {
+  const me = cloudUser();
+  if (!me) throw new Error("登录后才能打卡");
+  const res = await authedFetch(`/v1/rdb/rest/sport_checkins?select=${LIST_SELECT}`, {
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({
+      uid: me.uid,
+      sport: input.sport,
+      note: input.note,
+      date_key: input.dateKey,
+      time: Date.now(),
+      ...(input.thumb ? { thumb: input.thumb } : {}),
+      ...(input.photo ? { photo: input.photo } : {}),
+    }),
+  });
+  if (!res.ok) {
+    if (res.status === 401) throw new Error("登录已过期，请重新登录后再打卡。");
+    throw new Error(`打卡失败（HTTP ${res.status}）`);
+  }
+  const rows = (await res.json().catch(() => null)) as Row[] | null;
+  const row = rows?.[0];
+  if (!row) throw new Error("没有收到打卡结果，请回到运动页刷新看看。");
+  return toCheckin(row);
+}
+
+/** 删除自己的一条打卡（照片一起删）。 */
+export async function deleteSportCheckin(id: string): Promise<void> {
+  const res = await authedFetch(
+    `/v1/rdb/rest/sport_checkins?id=eq.${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+  );
+  if (!res.ok && res.status !== 204) throw new Error(`删除失败（HTTP ${res.status}）`);
+}
+
+/** 详情页用的一条：带大图。对方不公开或已删除时返回 null。 */
+export type SportCheckinDetail = SportCheckin & { photo: string | null; uid: string };
+
+export async function fetchSportCheckin(id: string): Promise<SportCheckinDetail | null> {
+  const res = await authedFetch(
+    `/v1/rdb/rest/sport_checkins?id=eq.${encodeURIComponent(id)}&select=uid,${LIST_SELECT},photo`,
+  );
+  if (!res.ok) throw new Error(`读取这条打卡失败（HTTP ${res.status}）`);
+  const rows = (await res.json().catch(() => [])) as (Row & { photo: string | null; uid: string })[];
+  const r = rows?.[0];
+  return r ? { ...toCheckin(r), photo: r.photo ?? null, uid: r.uid } : null;
+}
+
+/** 只取一条打卡的大图（列表里点缩略图看大图用）。 */
+export async function fetchSportPhoto(id: string): Promise<string | null> {
+  const res = await authedFetch(
+    `/v1/rdb/rest/sport_checkins?id=eq.${encodeURIComponent(id)}&select=photo`,
+  );
+  if (!res.ok) throw new Error(`读取大图失败（HTTP ${res.status}）`);
+  const rows = (await res.json().catch(() => [])) as { photo: string | null }[];
+  return rows?.[0]?.photo ?? null;
+}
+
+/* ------------------------------------------------------------------ */
+/* 作者的昵称和头像（详情页头部用）                                       */
+/* ------------------------------------------------------------------ */
+
+export interface SportAuthor {
+  nickname: string;
+  avatar: string | null;
+}
+
+const authors = new Map<string, SportAuthor>();
+let authorsAt = 0;
+const AUTHORS_TTL = 3 * 60_000;
+
+/** 动态流里带回来的作者信息先记着，详情页就不必再查名单。 */
+export function rememberAuthor(uid: string, nickname: string, avatar: string | null): void {
+  if (uid) authors.set(uid, { nickname: nickname ?? "", avatar: avatar ?? null });
+}
+
+export function knownAuthor(uid: string): SportAuthor | null {
+  return authors.get(uid) ?? null;
+}
+
+/** 查一位公开群友的昵称和头像；名单 3 分钟内只查一次。查不到返回 null。 */
+export async function fetchAuthor(uid: string): Promise<SportAuthor | null> {
+  const hit = authors.get(uid);
+  if (hit && Date.now() - authorsAt < AUTHORS_TTL) return hit;
+  const list = await listPublicUsers();
+  for (const p of list) authors.set(p.uid, { nickname: p.nickname, avatar: p.avatar });
+  authorsAt = Date.now();
+  return authors.get(uid) ?? null;
+}
+
+/* ------------------------------------------------------------------ */
+/* 照片                                                                 */
+/* ------------------------------------------------------------------ */
+
+/** 大图长边 1024、缩略图长边 200（和需求文档一致）。 */
+const PHOTO_SIDE = 1024;
+const PHOTO_QUALITY = 0.82;
+const THUMB_SIDE = 200;
+const THUMB_QUALITY = 0.72;
+
+async function resizeToDataUrl(bitmap: ImageBitmap, side: number, quality: number): Promise<string> {
+  const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
+  const w = Math.max(1, Math.round(bitmap.width * scale));
+  const h = Math.max(1, Math.round(bitmap.height * scale));
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("这个浏览器读不了图片");
+  ctx.drawImage(bitmap, 0, 0, w, h);
+  return canvas.toDataURL("image/jpeg", quality);
+}
+
+/**
+ * 运动照片存两份：大图和缩略图，都是 JPEG data URL（和评论配图一样存在数据库里）。
+ * 做法和记一餐的照片一样（createImageBitmap + 画布缩放），只是尺寸不同。
+ */
+export async function prepareSportPhoto(file: Blob): Promise<{ photo: string; thumb: string }> {
+  const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  try {
+    const [photo, thumb] = await Promise.all([
+      resizeToDataUrl(bitmap, PHOTO_SIDE, PHOTO_QUALITY),
+      resizeToDataUrl(bitmap, THUMB_SIDE, THUMB_QUALITY),
+    ]);
+    return { photo, thumb };
+  } finally {
+    bitmap.close();
+  }
+}

@@ -162,6 +162,42 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* 运动打卡面板：手机上从底部滑上来，宽屏上淡入；后面的遮罩淡入 */
+@keyframes sheet-up {
+  from {
+    transform: translateY(24px);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.sheet-in {
+  animation: sheet-up 220ms ease-out;
+}
+
+.backdrop-in {
+  animation: fade-in 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet-in,
+  .backdrop-in {
+    animation: none;
+  }
+}
+
 @keyframes pulse-ring {
   0%,
   100% {

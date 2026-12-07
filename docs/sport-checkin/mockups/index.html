@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>运动打卡 · 页面草图（讨论用）</title>
+<style>
+:root{--bg:#fafaf9;--card:#fff;--line:#e7e5e4;--ink:#1c1917;--ink2:#57534e;--ink3:#a8a29e;--brand:#1f7a68;--brand2:#38917f;--soft:#e6f1ee;--amber:#d9a441;--new:#c2410c}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:#eceae7;color:var(--ink);font:14px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif}
+.top{max-width:1240px;margin:0 auto;padding:18px 16px 0}
+.top h1{margin:0 0 4px;font-size:18px}
+.top>p{margin:0;color:var(--ink2);font-size:13px}
+.notes{margin:8px 0 0;padding-left:18px;color:var(--ink2);font-size:13px}
+.notes li{margin-bottom:3px}
+.wrap{max-width:1240px;margin:0 auto;padding:16px 16px 32px;display:flex;flex-wrap:wrap;gap:26px;align-items:flex-start;justify-content:center}
+.col{width:min(375px,100%)}
+.cap{margin:0 0 8px;font-weight:600}
+.cap small{display:block;font-weight:400;color:var(--ink2);font-size:12px;margin-top:2px}
+.phone{position:relative;height:900px;background:var(--bg);border:1px solid #d6d3d1;border-radius:26px;overflow:hidden;box-shadow:0 10px 28px rgba(0,0,0,.09)}
+.hd{position:absolute;top:0;left:0;right:0;z-index:3;height:52px;display:flex;align-items:center;gap:8px;padding:0 14px;background:rgba(250,250,249,.96);border-bottom:1px solid var(--line);font-weight:700}
+.logo{width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,#f3e3bf,#fff8e8);display:grid;place-items:center;font-size:14px}
+.hd .gear{margin-left:auto;color:var(--ink2)}
+.screen{position:absolute;top:52px;left:0;right:0;bottom:68px;overflow-y:auto}
+.screen::-webkit-scrollbar{width:6px}
+.screen::-webkit-scrollbar-thumb{background:#d6d3d1;border-radius:3px}
+.page{padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+.ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vertical-align:-5px;flex:none}
+.ic.s{width:15px;height:15px;vertical-align:-3px}
+.new-tag{display:inline-block;padding:0 6px;border-radius:999px;background:var(--new);color:#fff;font-size:10px;line-height:16px;font-weight:600;vertical-align:2px;white-space:nowrap}
+.pos{position:relative;display:inline-block}
+.pos>.new-tag{position:absolute;top:-11px;right:-6px;margin:0;z-index:2}
+.ava{width:40px;height:40px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:700;flex:none}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:5px 10px;border:1px solid #d6d3d1;border-radius:999px;background:#fff;color:var(--ink2);font-size:12px;white-space:nowrap}
+.chip.on{border-color:var(--brand);color:var(--brand);background:var(--soft);font-weight:600}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;height:36px;padding:0 12px;border:1px solid var(--brand);border-radius:10px;background:#fff;color:var(--brand);font-weight:600;font-size:14px;white-space:nowrap}
+.btn.solid{background:var(--brand);color:#fff}
+.btn.ghost{border-color:transparent;color:var(--ink2)}
+.btn.wide{display:flex;width:100%;height:42px}
+.dn{display:flex;align-items:center;gap:10px;margin-bottom:12px;font-size:14px}
+.dn .ar{color:var(--ink3);font-size:18px}
+.dn .right{margin-left:auto;display:flex;gap:8px;align-items:center;color:var(--ink2)}
+/* 今天页 */
+.hello{display:flex;flex-direction:column;align-items:center;gap:6px;margin-bottom:10px}
+.hello p{margin:0;color:var(--ink3);font-size:13px}
+.hello .ava{width:52px;height:52px;font-size:18px}
+.ringcard{display:flex;flex-direction:column;align-items:center;gap:14px}
+.ring{width:150px;height:150px;border-radius:50%;background:conic-gradient(var(--brand2) 0 64%,#eee 64% 100%);display:grid;place-items:center;flex:none}
+.rin{width:120px;height:120px;border-radius:50%;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.rin b{font-size:26px;line-height:1.1}
+.rin span{font-size:11px;color:var(--ink3)}
+.macros{width:100%;min-width:0}
+.m{display:grid;grid-template-columns:38px 1fr auto;align-items:center;gap:6px;font-size:11px;color:var(--ink2);margin-bottom:4px}
+.m i{display:block;height:6px;border-radius:3px;background:#eee;overflow:hidden}
+.m i b{display:block;height:100%;background:var(--brand2);border-radius:3px}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.btns .btn{width:100%}
+.sec h3{display:flex;justify-content:space-between;align-items:center;margin:0 0 4px;font-size:13px;font-weight:600;color:var(--ink2);letter-spacing:.04em}
+.sec h3>span{font-weight:400}
+.row{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #f5f5f4}
+.row.first{border-top:0}
+.row .main{flex:1;min-width:0}
+.row .main b{display:block;font-weight:600}
+.row .main small{display:block;color:var(--ink3);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .kc{font-style:normal;font-weight:600;white-space:nowrap}
+.row .kc small{margin-left:2px;font-weight:400;color:var(--ink3);font-size:11px}
+.ph{width:44px;height:44px;border-radius:9px;flex:none;display:grid;place-items:center;color:rgba(255,255,255,.92);font-size:10px}
+.ph.food{background:linear-gradient(135deg,#f2c48d,#d98a5a)}
+.ph.sport{background:linear-gradient(135deg,#8fd0bd,#2f8a74)}
+.ph.big{display:block;width:100%;height:150px;border-radius:10px;margin-top:8px;background:linear-gradient(135deg,#8fd0bd 0%,#2f8a74 60%,#1f5f50 100%)}
+.ph.big.food{background:linear-gradient(135deg,#f2c48d,#d98a5a)}
+.sic{width:30px;height:30px;border-radius:8px;background:var(--soft);color:var(--brand);display:grid;place-items:center;flex:none}
+.sic .ic{width:17px;height:17px;vertical-align:0}
+.nav{position:absolute;left:0;right:0;bottom:0;z-index:3;height:68px;display:grid;grid-template-columns:repeat(7,1fr);background:rgba(255,255,255,.97);border-top:1px solid var(--line);text-align:center;font-size:10px;font-weight:500;color:var(--ink3);padding-top:7px}
+.nav span{display:flex;flex-direction:column;align-items:center;gap:2px}
+.nav .on{color:var(--brand)}
+.nav .plus i{width:46px;height:46px;margin-top:-22px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;box-shadow:0 0 0 4px var(--bg)}
+/* 打卡面板 */
+.dim{position:absolute;inset:0;z-index:4;background:rgba(28,25,23,.45)}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:5;background:#fff;border-radius:20px 20px 0 0;padding:10px 16px 18px}
+.grab{display:block;width:40px;height:4px;border-radius:2px;background:#d6d3d1;margin:0 auto 10px}
+.sh{display:flex;justify-content:space-between;align-items:center;font-size:15px}
+.sh .ic{color:var(--ink3)}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 14px}
+.sc{display:inline-flex;align-items:center;gap:5px;padding:7px 12px;border:1px solid #d6d3d1;border-radius:999px;color:var(--ink2);font-size:13px}
+.sc.on{background:var(--soft);border-color:var(--brand);color:var(--brand);font-weight:600}
+.sc .ic{width:16px;height:16px;vertical-align:0}
+.ta{border:1px solid #d6d3d1;border-radius:12px;padding:10px 12px;color:var(--ink3);height:66px}
+.ta small{float:right}
+.add{margin:12px 0;border:1px dashed #d6d3d1;border-radius:12px;padding:13px;text-align:center;color:var(--ink2)}
+.hint{margin:8px 0 0;text-align:center;font-size:12px;color:var(--ink3)}
+/* 运动页（我的） */
+.pt{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:12px}
+.pt h2{margin:0;font-size:20px}
+.pt p{margin:2px 0 0;font-size:12px;color:var(--ink3)}
+.mh{font-size:14px;font-weight:600}
+.mrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #f5f5f4;margin-top:6px}
+.mrow.first{border-top:0;margin-top:0}
+.mm{flex:1;min-width:0}
+.mm b{display:block;font-weight:600}
+.mm small{display:block;color:var(--ink3);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph.sm{width:40px;height:40px}
+.bh{display:flex;justify-content:space-between;align-items:center;margin-bottom:2px;font-size:14px}
+.bh b{font-weight:600}
+.wk{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--ink2)}
+.wk span{color:var(--ink3)}
+.wsum{font-size:13px;color:var(--ink2);margin:2px 0 10px}
+.wsum b{color:var(--brand)}
+.wk7{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font-size:11px;color:var(--ink3)}
+.dot{display:grid;place-items:center;width:34px;height:34px;margin:0 auto 4px;border-radius:50%;border:1px solid #e7e5e4;background:#fff;font-size:12px;font-weight:600;color:var(--ink3)}
+.dot.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.dot.today{border-color:var(--brand);border-style:dashed}
+.sb{display:grid;grid-template-columns:44px 1fr 24px;align-items:center;gap:8px;font-size:12px;color:var(--ink2);margin-bottom:6px}
+.sb i{display:block;height:8px;border-radius:4px;background:#f0efed;overflow:hidden}
+.sb i b{display:block;height:100%;background:var(--brand2);border-radius:4px}
+.sb em{font-style:normal;font-weight:600;color:var(--ink)}
+.fh{display:flex;align-items:center;gap:8px;margin:4px 0 10px}
+.fh b{flex:1;font-size:14px}
+.rrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #f5f5f4}
+.rrow.first{border-top:0}
+.rd{width:84px;flex:none;font-size:12px;color:var(--ink3)}
+/* 动态页（大家的） */
+.filt{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.menu{display:none;position:absolute;top:calc(100% + 6px);left:0;z-index:6;min-width:124px;background:#fff;border:1px solid #d6d3d1;border-radius:12px;padding:4px;box-shadow:0 6px 18px rgba(0,0,0,.12)}
+.menu.open{display:block}
+.menu span{display:block;padding:7px 12px;border-radius:8px;color:var(--ink2);cursor:pointer;white-space:nowrap}
+.menu span.on{background:var(--soft);color:var(--brand);font-weight:600}
+.seg{display:inline-flex;align-items:center;background:#f5f5f4;border-radius:10px;padding:3px;margin-bottom:8px}
+.seg span[data-k]{padding:4px 12px;border-radius:8px;font-size:13px;color:var(--ink2);cursor:pointer}
+.seg span.on{background:#fff;color:var(--ink);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.08)}
+.seg .new-tag{margin:0 6px 0 4px;cursor:default}
+.chart{display:none;align-items:flex-end;gap:10px;height:130px;padding:6px 4px 24px;border-bottom:1px solid var(--line);margin-bottom:8px}
+.board.open .chart{display:flex}
+.bar{flex:1;height:100%;display:flex;align-items:flex-end;justify-content:center;gap:3px;position:relative}
+.bar i{display:block;flex:1;max-width:26px;border-radius:4px 4px 0 0;background:var(--brand2)}
+.bar i.amber{background:var(--amber)}
+.bar small{position:absolute;left:0;right:0;bottom:-19px;text-align:center;font-size:10px;color:var(--ink3);white-space:nowrap}
+.rk{display:flex;align-items:center;gap:10px;padding:6px 0;font-size:13px}
+.rk>b{width:16px;text-align:center;font-weight:700;color:var(--ink3)}
+.rk:nth-of-type(1)>b{color:#e0a800}.rk:nth-of-type(2)>b{color:#b8b2ab}.rk:nth-of-type(3)>b{color:#c96a3b}
+.rk .ava{width:28px;height:28px;font-size:12px}
+.rk .nm{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rk .ct{color:var(--ink2);font-size:12px;white-space:nowrap}
+.rk .ct b{color:var(--brand);font-weight:700}
+.rk.me{background:var(--soft);border-radius:10px;padding-left:6px;padding-right:6px}
+.board .rk:nth-child(n+4){display:none}
+.board.open .rk:nth-child(n+4){display:flex}
+.more{color:var(--brand);font-size:12px;font-weight:600;text-align:center;padding-top:6px;cursor:pointer}
+.who{display:flex;align-items:center;gap:10px}
+.who .ava{width:36px;height:36px;font-size:14px}
+.who small{display:block;color:var(--ink3);font-size:12px}
+.who .new-tag{margin-left:auto}
+.fc .tt{margin:8px 0 0;font-weight:500}
+.sub{font-size:12px;color:var(--ink3);margin-top:2px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-run" viewBox="0 0 24 24"><path d="M13 4m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M4 17l5 1l.75 -1.5"/><path d="M15 21l0 -4l-4 -3l1 -6"/><path d="M7 12l0 -3l5 -1l3 3l3 1"/></symbol>
+<symbol id="i-walk" viewBox="0 0 24 24"><path d="M13 4m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M7 21l3 -4"/><path d="M16 21l-2 -4l-3 -3l1 -6"/><path d="M6 12l2 -3l4 -1l3 3l3 1"/></symbol>
+<symbol id="i-barbell" viewBox="0 0 24 24"><path d="M2 12h1"/><path d="M6 8h-2a1 1 0 0 0 -1 1v6a1 1 0 0 0 1 1h2"/><path d="M6 7v10a1 1 0 0 0 1 1h1a1 1 0 0 0 1 -1v-10a1 1 0 0 0 -1 -1h-1a1 1 0 0 0 -1 1z"/><path d="M9 12h6"/><path d="M15 7v10a1 1 0 0 0 1 1h1a1 1 0 0 0 1 -1v-10a1 1 0 0 0 -1 -1h-1a1 1 0 0 0 -1 1z"/><path d="M18 8h2a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-2"/><path d="M22 12h-1"/></symbol>
+<symbol id="i-basketball" viewBox="0 0 24 24"><path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M5.65 5.65l12.7 12.7"/><path d="M5.65 18.35l12.7 -12.7"/><path d="M12 3a9 9 0 0 0 9 9"/><path d="M3 12a9 9 0 0 1 9 9"/></symbol>
+<symbol id="i-bike" viewBox="0 0 24 24"><path d="M5 18m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/><path d="M19 18m-3 0a3 3 0 1 0 6 0a3 3 0 1 0 -6 0"/><path d="M12 19l0 -4l-3 -3l5 -4l2 3l3 0"/><path d="M17 5m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/></symbol>
+<symbol id="i-jumprope" viewBox="0 0 24 24"><path d="M6 14v-6a3 3 0 1 1 6 0v8a3 3 0 0 0 6 0v-6"/><path d="M16 3m0 2a2 2 0 0 1 2 -2h0a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h0a2 2 0 0 1 -2 -2z"/><path d="M4 14m0 2a2 2 0 0 1 2 -2h0a2 2 0 0 1 2 2v3a2 2 0 0 1 -2 2h0a2 2 0 0 1 -2 -2z"/></symbol>
+<symbol id="i-tennis" viewBox="0 0 24 24"><path d="M12 12m-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0"/><path d="M6 5.3a9 9 0 0 1 0 13.4"/><path d="M18 5.3a9 9 0 0 0 0 13.4"/></symbol>
+<symbol id="i-swim" viewBox="0 0 24 24"><path d="M16 9m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M6 11l4 -2l3.5 3l-1.5 2"/><path d="M3 16.75a2.4 2.4 0 0 0 1 .25a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 2 -1a2.4 2.4 0 0 1 2 -1a2.4 2.4 0 0 1 2 1a2.4 2.4 0 0 0 2 1a2.4 2.4 0 0 0 1 -.25"/></symbol>
+<symbol id="i-yoga" viewBox="0 0 24 24"><path d="M12 4m-1 0a1 1 0 1 0 2 0a1 1 0 1 0 -2 0"/><path d="M4 20h4l1.5 -3"/><path d="M17 20l-1 -5h-5l1 -7"/><path d="M4 10l4 -1l4 -1l4 1.5l4 1.5"/></symbol>
+<symbol id="i-mountain" viewBox="0 0 24 24"><path d="M3 20h18l-6.921 -14.612a2.3 2.3 0 0 0 -4.158 0l-6.921 14.612z"/><path d="M7.5 11l2 2.5l2.5 -2.5l2 3l2.5 -2"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24"><path d="M8 2v4"/><path d="M16 2v4"/><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M3 10h18"/></symbol>
+<symbol id="i-week" viewBox="0 0 24 24"><path d="M5 20v-7"/><path d="M12 20V6"/><path d="M19 20v-10"/><path d="M3 20h18"/></symbol>
+<symbol id="i-feed" viewBox="0 0 24 24"><rect width="18" height="16" x="3" y="4" rx="2"/><path d="M7 9h10"/><path d="M7 13h10"/><path d="M7 17h6"/></symbol>
+<symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol>
+<symbol id="i-trophy" viewBox="0 0 24 24"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+<symbol id="i-cam" viewBox="0 0 24 24"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></symbol>
+</defs></svg>
+
+<div class="top">
+  <h1>运动打卡 · 页面草图（讨论用）</h1>
+  <p>橙色「新增」是这次要加的或换掉的，其余是食记现在的样子。只是效果图，不是正式页面。每个手机画面可以单独上下滚动。</p>
+  <ul class="notes">
+    <li>动态页管「大家的」：饮食和运动混排，排行榜可以切换。运动页管「我的」：打卡和自己的记录。两边不重复。</li>
+    <li>榜单默认只显示前 3 名，点「展开全部」才出现完整榜单和柱状图，所以动态页不会太长。现有的饮食榜也跟着这样收起。</li>
+    <li>底部栏：「AI 教练」换成「运动」。AI 教练功能不删，从「本周」页底部的按钮进。</li>
+    <li>今天页只多一个按钮，不加卡片。</li>
+    <li>群友页：还是看某个人某一天的记录和评价。运动加在同一天里，饮食下面多一张「运动」卡片，不分开，也不新做页面。</li>
+    <li>群友页的评价区保留，它是「对这一天的评价」；单条饮食记录详情页里的评价属于那条记录。两种评价互不相通，靠文案区分。</li>
+  </ul>
+</div>
+
+<div class="wrap">
+
+  <!-- ① 运动页（我的） -->
+  <div class="col">
+    <p class="cap">① 运动页：只放我自己的<small>今天打了卡、这周动了几天、这个月做了什么。第一屏就能看完</small></p>
+    <div class="phone">
+      <div class="hd"><span class="logo">🍚</span>爱之歌·食记<span class="gear">⚙</span></div>
+      <div class="screen"><div class="page">
+        <div class="pt"><div><h2>运动打卡</h2><p>12月7日 周一</p></div><span class="btn ghost">刷新</span></div>
+
+        <div class="card">
+          <div class="mh">我今天的打卡 · 2 次</div>
+          <div class="mrow first"><span class="sic"><svg class="ic"><use href="#i-run"/></svg></span><div class="mm"><b>跑步</b><small>20:15 · 今天状态不错</small></div><span class="ph sport sm">照片</span><svg class="ic" style="width:17px;height:17px;color:#d6d3d1"><use href="#i-trash"/></svg></div>
+          <div class="mrow"><span class="sic"><svg class="ic"><use href="#i-barbell"/></svg></span><div class="mm"><b>健身</b><small>19:02</small></div><svg class="ic" style="width:17px;height:17px;color:#d6d3d1"><use href="#i-trash"/></svg></div>
+          <div class="btns"><span class="btn"><svg class="ic"><use href="#i-plus"/></svg>运动打卡</span></div>
+        </div>
+
+        <div class="card"><span class="new-tag" style="float:right;margin-left:8px">新增</span>
+          <div class="bh"><b>我的一周</b><span class="wk"><span>‹</span>12月1日~12月7日<span>›</span></span></div>
+          <div class="wsum">本周 <b>3</b> 天 · <b>4</b> 次</div>
+          <div class="wk7">
+            <div><span class="dot on">2</span>一</div>
+            <div><span class="dot on">1</span>二</div>
+            <div><span class="dot on">1</span>三</div>
+            <div><span class="dot"></span>四</div>
+            <div><span class="dot"></span>五</div>
+            <div><span class="dot"></span>六</div>
+            <div><span class="dot today"></span>日</div>
+          </div>
+        </div>
+
+        <div class="card"><span class="new-tag" style="float:right;margin-left:8px">新增</span>
+          <div class="bh"><b>本月统计</b><span class="wk">12月</span></div>
+          <div class="wsum">运动 <b>9</b> 天 · <b>12</b> 次</div>
+          <div class="sb"><span>跑步</span><i><b style="width:100%"></b></i><em>7</em></div>
+          <div class="sb"><span>健身</span><i><b style="width:43%"></b></i><em>3</em></div>
+          <div class="sb"><span>打篮球</span><i><b style="width:29%;background:#d9a441"></b></i><em>2</em></div>
+        </div>
+
+        <div class="fh"><b>我的记录</b><span class="wk">最近</span></div>
+        <div class="card">
+          <div class="rrow first"><span class="rd">12月5日 周六</span><span class="sic"><svg class="ic"><use href="#i-run"/></svg></span><div class="mm"><b>跑步</b><small>19:40</small></div><span class="ph sport sm">照片</span></div>
+          <div class="rrow"><span class="rd">12月4日 周五</span><span class="sic"><svg class="ic"><use href="#i-barbell"/></svg></span><div class="mm"><b>健身</b><small>20:10</small></div></div>
+          <div class="rrow"><span class="rd">12月1日 周二</span><span class="sic"><svg class="ic"><use href="#i-run"/></svg></span><div class="mm"><b>跑步</b><small>20:15</small></div></div>
+        </div>
+      </div></div>
+      <div class="nav">
+        <span><svg class="ic"><use href="#i-cal"/></svg>今天</span>
+        <span><svg class="ic"><use href="#i-week"/></svg>本周</span>
+        <span><svg class="ic"><use href="#i-feed"/></svg>动态</span>
+        <span class="plus"><i><svg class="ic"><use href="#i-plus"/></svg></i>记一餐</span>
+        <span><svg class="ic"><use href="#i-target"/></svg>目标</span>
+        <span class="on"><svg class="ic"><use href="#i-run"/></svg>运动</span>
+        <span><svg class="ic"><use href="#i-users"/></svg>群友</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ② 动态页（大家的） -->
+  <div class="col">
+    <p class="cap">② 动态页：大家的饮食和运动<small>混排，最新在前；筛选是下拉框，不选就是全部；榜单可以切饮食榜和运动榜。点「全部 ▾」「饮食榜 / 运动榜」「展开全部」可以试</small></p>
+    <div class="phone">
+      <div class="hd"><span class="logo">🍚</span>爱之歌·食记<span class="gear">⚙</span></div>
+      <div class="screen"><div class="page">
+        <div class="pt"><div><h2>群友动态</h2><p>公开记录的群友，最近 30 天吃了什么、动了什么</p></div><span class="btn ghost">刷新</span></div>
+        <div class="card filt">
+          <span class="chip">所有人 ▾</span>
+          <span class="chip"><svg class="ic s"><use href="#i-cal"/></svg></span>
+          <span class="chip on"><svg class="ic s"><use href="#i-trophy"/></svg>本周排行榜</span>
+          <span class="pos drop">
+            <span class="chip" id="ftBtn">全部 ▾</span><span class="new-tag">新增</span>
+            <span class="menu" id="ftMenu">
+              <span data-k="all" class="on">全部</span>
+              <span data-k="diet">只看饮食</span>
+              <span data-k="sport">只看运动</span>
+            </span>
+          </span>
+          <span class="wk"><span>‹</span><b>12月1日~12月7日</b><span>›</span></span>
+        </div>
+        <div class="card board" id="board">
+          <span class="seg" id="seg"><span data-k="diet">饮食榜</span><span data-k="sport" class="on">运动榜</span><span class="new-tag">新增切换</span></span>
+          <div class="chart" id="chart"></div>
+          <div id="slist"></div>
+          <div class="more" id="more">展开全部（6 人）▾</div>
+        </div>
+
+        <div class="card fc" data-kind="sport"><div class="who"><span class="ava">A</span><div><b>群友A</b><small><svg class="ic s"><use href="#i-run"/></svg> 运动 · 跑步 · 20:15</small></div><span class="new-tag">新增</span></div>
+          <p class="tt">今天状态不错</p><span class="ph big"></span></div>
+        <div class="card fc" data-kind="diet"><div class="who"><span class="ava">B</span><div><b>群友B</b><small>晚餐 · 19:40</small></div></div>
+          <p class="tt">番茄龙利鱼配糙米饭</p><div class="sub">番茄、龙利鱼、糙米饭</div><span class="ph big food"></span></div>
+        <div class="card fc" data-kind="sport"><div class="who"><span class="ava">D</span><div><b>群友D</b><small><svg class="ic s"><use href="#i-barbell"/></svg> 运动 · 健身 · 19:02</small></div><span class="new-tag">新增</span></div></div>
+        <div class="card fc" data-kind="sport"><div class="who"><span class="ava">C</span><div><b>群友C</b><small><svg class="ic s"><use href="#i-basketball"/></svg> 运动 · 打篮球 · 18:05</small></div><span class="new-tag">新增</span></div>
+          <span class="ph big"></span></div>
+        <div class="card fc" data-kind="diet"><div class="who"><span class="ava">B</span><div><b>群友B</b><small>午餐 · 12:30</small></div></div>
+          <p class="tt">鸡胸肉蔬菜沙拉</p><div class="sub">鸡胸肉、生菜、小番茄</div></div>
+      </div></div>
+      <div class="nav">
+        <span><svg class="ic"><use href="#i-cal"/></svg>今天</span>
+        <span><svg class="ic"><use href="#i-week"/></svg>本周</span>
+        <span class="on"><svg class="ic"><use href="#i-feed"/></svg>动态</span>
+        <span class="plus"><i><svg class="ic"><use href="#i-plus"/></svg></i>记一餐</span>
+        <span><svg class="ic"><use href="#i-target"/></svg>目标</span>
+        <span><svg class="ic"><use href="#i-run"/></svg>运动</span>
+        <span><svg class="ic"><use href="#i-users"/></svg>群友</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ③ 打卡面板 -->
+  <div class="col">
+    <p class="cap">③ 点「运动打卡」后<small>从底部弹出面板；选一项运动就能交，备注和照片都可以不填</small></p>
+    <div class="phone">
+      <div class="hd"><span class="logo">🍚</span>爱之歌·食记<span class="gear">⚙</span></div>
+      <div class="screen"><div class="page">
+        <div class="pt"><div><h2>运动打卡</h2><p>12月7日 周一</p></div><span class="btn ghost">刷新</span></div>
+        <div class="card">
+          <div class="mh">我今天的打卡 · 1 次</div>
+          <div class="mrow first"><span class="sic"><svg class="ic"><use href="#i-barbell"/></svg></span><div class="mm"><b>健身</b><small>19:02</small></div></div>
+          <div class="btns"><span class="btn"><svg class="ic"><use href="#i-plus"/></svg>运动打卡</span></div>
+        </div>
+        <div class="card">
+          <div class="bh"><b>我的一周</b><span class="wk"><span>‹</span>12月1日~12月7日<span>›</span></span></div>
+          <div class="wsum">本周 <b>1</b> 天 · <b>1</b> 次</div>
+          <div class="wk7">
+            <div><span class="dot"></span>一</div><div><span class="dot"></span>二</div><div><span class="dot"></span>三</div>
+            <div><span class="dot"></span>四</div><div><span class="dot"></span>五</div><div><span class="dot"></span>六</div>
+            <div><span class="dot on">1</span>日</div>
+          </div>
+        </div>
+      </div></div>
+      <div class="dim"></div>
+      <div class="sheet">
+        <i class="grab"></i>
+        <div class="sh"><b>运动打卡 · 12月7日</b><svg class="ic"><use href="#i-x"/></svg></div>
+        <div class="chips">
+          <span class="sc on"><svg class="ic"><use href="#i-run"/></svg>跑步</span>
+          <span class="sc"><svg class="ic"><use href="#i-barbell"/></svg>健身</span>
+          <span class="sc"><svg class="ic"><use href="#i-basketball"/></svg>打篮球</span>
+          <span class="sc"><svg class="ic"><use href="#i-bike"/></svg>骑行</span>
+          <span class="sc"><svg class="ic"><use href="#i-jumprope"/></svg>跳绳</span>
+          <span class="sc"><svg class="ic"><use href="#i-tennis"/></svg>羽毛球</span>
+          <span class="sc"><svg class="ic"><use href="#i-swim"/></svg>游泳</span>
+          <span class="sc"><svg class="ic"><use href="#i-walk"/></svg>散步</span>
+          <span class="sc"><svg class="ic"><use href="#i-yoga"/></svg>瑜伽</span>
+          <span class="sc"><svg class="ic"><use href="#i-mountain"/></svg>爬山</span>
+        </div>
+        <div class="ta">今天运动感觉怎么样？<small>0/200</small></div>
+        <div class="add"><svg class="ic"><use href="#i-cam"/></svg> 拍现场或选相册，一张</div>
+        <span class="btn solid wide">完成打卡</span>
+        <p class="hint">没有选运动时，「完成打卡」是灰的</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ④ 今天页 -->
+  <div class="col">
+    <p class="cap">④ 今天页<small>只多一个「运动打卡」按钮，和「记一餐」并排，不加卡片</small></p>
+    <div class="phone">
+      <div class="hd"><span class="logo">🍚</span>爱之歌·食记<span class="gear">⚙</span></div>
+      <div class="screen"><div class="page">
+        <div class="hello"><span class="ava">A</span><p>群友A，今天也要好好吃饭呀</p></div>
+        <div class="dn"><span class="ar">‹</span><b>12月7日 周一</b><span class="ar">›</span>
+          <span class="right"><span class="chip">今天</span><svg class="ic"><use href="#i-cal"/></svg></span></div>
+        <div class="card ringcard">
+          <div class="ring"><div class="rin"><b>1280</b><span>/ 2000 千卡</span></div></div>
+          <div class="macros">
+            <div class="m"><span>蛋白质</span><i><b style="width:78%"></b></i><em>86/110g</em></div>
+            <div class="m"><span>碳水</span><i><b style="width:61%;background:#d9a441"></b></i><em>141/230g</em></div>
+            <div class="m"><span>脂肪</span><i><b style="width:60%;background:#c2734f"></b></i><em>42/70g</em></div>
+            <div class="btns">
+              <span class="btn"><svg class="ic"><use href="#i-plus"/></svg>记一餐</span>
+              <span class="pos"><span class="btn">运动打卡</span><span class="new-tag">新增</span></span>
+            </div>
+          </div>
+        </div>
+        <div class="card sec"><h3><span>午餐</span><span>620 千卡</span></h3>
+          <div class="row first"><span class="ph food">照片</span><div class="main"><b>番茄炒蛋盖饭</b><small>番茄、鸡蛋、米饭</small></div><em class="kc">620<small>千卡</small></em><svg class="ic" style="width:17px;height:17px;color:#d6d3d1"><use href="#i-trash"/></svg></div>
+        </div>
+        <div class="card sec"><h3><span>晚餐</span><span>660 千卡</span></h3>
+          <div class="row first"><div class="main"><b>番茄龙利鱼配糙米饭</b><small>番茄、龙利鱼、糙米饭</small></div><em class="kc">660<small>千卡</small></em></div>
+        </div>
+      </div></div>
+      <div class="nav">
+        <span class="on"><svg class="ic"><use href="#i-cal"/></svg>今天</span>
+        <span><svg class="ic"><use href="#i-week"/></svg>本周</span>
+        <span><svg class="ic"><use href="#i-feed"/></svg>动态</span>
+        <span class="plus"><i><svg class="ic"><use href="#i-plus"/></svg></i>记一餐</span>
+        <span><svg class="ic"><use href="#i-target"/></svg>目标</span>
+        <span><svg class="ic"><use href="#i-run"/></svg>运动</span>
+        <span><svg class="ic"><use href="#i-users"/></svg>群友</span>
+      </div>
+    </div>
+  </div>
+  <!-- ⑤ 群友页 -->
+  <div class="col">
+    <p class="cap">⑤ 群友页：点某个群友之后<small>现在是看这个人某一天的记录和评价。运动加在同一天里：饮食下面多一张「运动」卡片</small></p>
+    <div class="phone">
+      <div class="hd"><span class="logo">🍚</span>爱之歌·食记<span class="gear">⚙</span></div>
+      <div class="screen"><div class="page">
+        <div class="pt"><div class="who"><span class="back">‹</span><span class="ava">A</span><h2>群友A的记录</h2></div></div>
+        <div class="dn"><span class="ar">‹</span><b>12月7日 周一</b><span class="ar">›</span>
+          <span class="right"><span class="chip">今天</span><svg class="ic"><use href="#i-cal"/></svg></span></div>
+        <div class="card sum"><span>这一天的饮食</span><span class="mk">蛋白质 86g · 碳水 141g · 脂肪 42g</span></div>
+        <div class="card sec"><h3><span>午餐</span><span>620 千卡</span></h3>
+          <div class="row first"><span class="ph food">照片</span><div class="main"><b>番茄炒蛋盖饭</b><small>番茄、鸡蛋、米饭</small></div><em class="kc">620<small>千卡</small></em></div></div>
+        <div class="card sec"><h3><span>晚餐</span><span>660 千卡</span></h3>
+          <div class="row first"><div class="main"><b>番茄龙利鱼配糙米饭</b><small>番茄、龙利鱼、糙米饭</small></div><em class="kc">660<small>千卡</small></em></div></div>
+        <div class="card sec"><h3><span>运动</span><span class="new-tag">新增</span></h3>
+          <div class="row first"><span class="sic"><svg class="ic"><use href="#i-run"/></svg></span><div class="main"><b>跑步</b><small>20:15 · 今天状态不错</small></div><span class="ph sm sport">照片</span></div></div>
+        <div class="card"><h3 class="ctitle">这一天的评价（1）</h3>
+          <div class="cm"><span class="ava">B</span><div><b>群友B</b><small>19:50</small><p>吃得均衡还去跑步了，棒！</p></div></div></div>
+        <div class="card comp"><span>评价 TA 这一天，会提醒对方来看</span><b>发送</b></div>
+      </div></div>
+      <div class="nav">
+        <span><svg class="ic"><use href="#i-cal"/></svg>今天</span>
+        <span><svg class="ic"><use href="#i-week"/></svg>本周</span>
+        <span><svg class="ic"><use href="#i-feed"/></svg>动态</span>
+        <span class="plus"><i><svg class="ic"><use href="#i-plus"/></svg></i>记一餐</span>
+        <span><svg class="ic"><use href="#i-target"/></svg>目标</span>
+        <span><svg class="ic"><use href="#i-run"/></svg>运动</span>
+        <span class="on"><svg class="ic"><use href="#i-users"/></svg>群友</span>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// [昵称, 运动天数, 运动次数, 饮食打卡天数, 达标天数]
+var P=[["群友A",3,4,5,3],["群友B",3,3,4,4],["群友C",1,1,5,2],["群友D",2,2,0,0],["群友E",0,0,3,1],["群友F",0,0,0,0]];
+var boardOpen=false,boardKind="sport";
+function renderBoard(){
+  var sport=boardKind==="sport";
+  // 榜单顺序：运动榜看天数再看次数；饮食榜看打卡天数再看达标天数
+  var Q=P.slice().sort(function(a,b){return sport?(b[1]-a[1])||(b[2]-a[2]):(b[2]-a[2])||(b[3]-a[3]);});
+  var vals=Q.map(function(p){return sport?p[1]:p[2];});
+  var max=0;vals.forEach(function(x){if(x>max)max=x;});
+  document.getElementById("chart").innerHTML=vals.map(function(x,i){
+    return '<div class="bar"><i style="height:'+(x>0&&max?Math.max(6,Math.round(x/max*100)):0)+'%"></i><small>'+Q[i][0].slice(-1)+'</small></div>';
+  }).join("");
+  document.getElementById("slist").innerHTML=Q.map(function(p,i){
+    var ct=sport?'<b>'+p[1]+'</b> 天 · '+p[2]+' 次':'打卡 <b>'+p[2]+'</b> 天 · 达标 '+p[3]+' 天';
+    return '<div class="rk'+(i===0?' me':'')+'"><b>'+(i+1)+'</b><span class="ava">'+p[0].slice(-1)+'</span><span class="nm">'+p[0]+(i===0?'（我）':'')+'</span><span class="ct">'+ct+'</span></div>';
+  }).join("");
+  var board=document.getElementById("board");
+  board.classList.toggle("open",boardOpen);
+  document.getElementById("more").textContent=boardOpen?"收起 ▴":"展开全部（"+Q.length+" 人）▾";
+}
+document.querySelectorAll("#seg span[data-k]").forEach(function(s){
+  s.onclick=function(){
+    document.querySelectorAll("#seg span[data-k]").forEach(function(x){x.classList.toggle("on",x===s);});
+    boardKind=s.dataset.k;boardOpen=false;renderBoard();
+  };
+});
+document.getElementById("more").onclick=function(){boardOpen=!boardOpen;renderBoard();};
+renderBoard();
+
+// 动态筛选下拉框：全部（默认）/ 只看饮食 / 只看运动
+var ftBtn=document.getElementById("ftBtn"),ftMenu=document.getElementById("ftMenu");
+function setFilter(k,label){
+  ftMenu.querySelectorAll("span").forEach(function(s){s.classList.toggle("on",s.dataset.k===k);});
+  ftBtn.textContent=label+" ▾";
+  document.querySelectorAll(".fc").forEach(function(c){c.style.display=(k==="all"||c.dataset.kind===k)?"":"none";});
+}
+ftBtn.onclick=function(e){e.stopPropagation();ftMenu.classList.toggle("open");};
+ftMenu.querySelectorAll("span").forEach(function(s){
+  s.onclick=function(e){e.stopPropagation();setFilter(s.dataset.k,s.textContent);ftMenu.classList.remove("open");};
+});
+document.addEventListener("click",function(){ftMenu.classList.remove("open");});
+
+// 侧边栏较窄时四个画面上下排：页首放一排跳转按钮
+var NAMES=["① 运动页（我的）","② 动态页（大家的）","③ 打卡面板","④ 今天页","⑤ 群友页"];
+document.querySelectorAll(".col").forEach(function(c,i){c.id="p"+(i+1);c.style.scrollMarginTop="10px";});
+var st=document.createElement("style");
+st.textContent=".jump{margin-top:10px}.jump a{display:inline-block;margin:0 8px 6px 0;padding:5px 12px;border:1px solid #d6d3d1;border-radius:999px;background:#fff;color:var(--brand);text-decoration:none;font-weight:600;font-size:13px}"
++".back{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--ink2);font-size:20px}.who h2{margin:0;font-size:18px}"
++".sum{display:flex;justify-content:space-between;align-items:center;font-size:13px}.mk{font-size:12px;color:var(--ink2)}"
++".ctitle{margin:0 0 4px;font-size:14px}.cm{display:flex;gap:10px;padding:8px 0 2px}.cm .ava{width:30px;height:30px;font-size:12px}.cm small{color:var(--ink3);font-size:11px;margin-left:6px}.cm p{margin:2px 0 0}"
++".comp{display:flex;align-items:center;justify-content:space-between;color:var(--ink3);font-size:13px}.comp b{color:var(--brand);font-weight:600}";
+document.head.appendChild(st);
+var j=document.createElement("p");
+j.className="jump";
+j.innerHTML=NAMES.map(function(n,i){return '<a href="#p'+(i+1)+'">'+n+'</a>';}).join("");
+document.querySelector(".top").appendChild(j);
+</script>
+</body>
+</html>

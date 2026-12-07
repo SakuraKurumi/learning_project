@@ -115,8 +115,8 @@ function refreshSession(session: CloudSession): Promise<CloudSession | null> {
   return refreshing;
 }
 
-/** 带登录态的请求：自动附带 Bearer，过期自动续期并重试一次。 */
-async function authedFetch(path: string, init: RequestInit = {}): Promise<Response> {
+/** 带登录态的请求：自动附带 Bearer，过期自动续期并重试一次。（运动打卡的请求也走它） */
+export async function authedFetch(path: string, init: RequestInit = {}): Promise<Response> {
   let session = loadSession();
   if (!session) throw new Error("未登录，请先登录云端账号");
   if (session.expiresAt - Date.now() < 60_000) {

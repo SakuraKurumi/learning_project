@@ -480,7 +480,7 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
 }
 
 /**
- * 评价区。给了 entryId = 「这一餐的评价区」：只列这一餐的评价，输入框写的就是对这一餐的评价。
+ * 评价区。给了 entryId = 「这一条的评价区」：只列这一条的评价（某一餐，或某一次运动打卡），输入框写的就是对这一条的评价。
  * 不给 = 当天页底部按天的内容：「催记录」提醒（可回复）和改版前的旧评价（只看不回复），没有输入框。
  */
 export function Comments({
@@ -489,12 +489,15 @@ export function Comments({
   entryId,
   hasEntries,
   selfView,
+  emptyText,
 }: {
   targetUid: string;
   dateKey: string;
   entryId?: string | undefined;
   hasEntries: boolean;
   selfView?: boolean;
+  /** 还没有评价时的那句话；不给就用默认的（写给某一餐的）。 */
+  emptyText?: string | undefined;
 }) {
   const { cloud } = useApp();
   const entryMode = !!entryId;
@@ -816,7 +819,7 @@ export function Comments({
           <p className="text-sm text-stone-500 dark:text-stone-400">
             {selfView
               ? "别人给你的评价会显示在这里（自己不能评价自己）。"
-              : "还没有评价。夸夸TA这餐吃得不错，或者提醒一句少吃点零食。"}
+              : (emptyText ?? "还没有评价。夸夸TA这餐吃得不错，或者提醒一句少吃点零食。")}
           </p>
         )}
       </section>
