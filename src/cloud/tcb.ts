@@ -249,18 +249,23 @@ export async function pushSnapshot(
   }
 }
 
-/** 获取当前用户信息（含昵称）。 */
-export async function fetchMe(): Promise<{ uid: string; nickname: string } | null> {
+/** 获取当前用户信息（含昵称和已绑定的邮箱；未绑定时 email 为空字符串）。 */
+export async function fetchMe(): Promise<{
+  uid: string;
+  nickname: string;
+  email: string;
+} | null> {
   const res = await authedFetch(`/auth/v1/user/me`);
   if (!res.ok) return null;
   const body = (await res.json().catch(() => ({}))) as {
     uid?: string;
     user_id?: string;
     name?: string;
+    email?: string | null;
   };
   const uid = body?.uid || body?.user_id;
   if (!uid) return null;
-  return { uid, nickname: body.name ?? "" };
+  return { uid, nickname: body.name ?? "", email: body.email ?? "" };
 }
 
 /** 修改自己的昵称。 */
@@ -296,6 +301,113 @@ export async function updatePasswordWithCode(
   if (!res.ok) {
     const detail = (await res.json().catch(() => null)) as { error_description?: string } | null;
     throw new Error(detail?.error_description || `密码修改失败（HTTP ${res.status}）`);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* 邮箱绑定（绑定后不可更换）                                            */
+/* ------------------------------------------------------------------ */
+
+type AuthError = { error_code?: number; error_description?: string; message?: string };
+
+/** 给待绑定的邮箱发验证码（6 位数字，10 分钟内有效，同一邮箱 60 秒只能发一次）。 */
+export async function sendEmailBindCode(
+  email: string,
+): Promise<{ verificationId: string; expiresIn: number }> {
+  const res = await fetch(`${GATEWAY}/auth/v1/verification`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ target: "ANY", email }),
+  });
+  const body = (await res.json().catch(() => ({}))) as AuthError & {
+    verification_id?: string;
+    expires_in?: number;
+  };
+  if (!res.ok || !body?.verification_id) {
+    const text = body?.error_description || body?.message || "";
+    if (body?.error_code === 4029) throw new Error("发送太频繁，请 60 秒后再试。");
+    // 服务端只接受字母/数字/下划线/点/横线组成的常规邮箱，带 + 号的别名地址会被拒
+    if (/SendVerificationCodeRequest\.Email/i.test(text)) {
+      throw new Error("这个邮箱地址的格式不受支持，请检查后重试（不支持带 + 号的地址）。");
+    }
+    if (res.status >= 500) throw new Error("验证码服务暂时不可用，请稍后重试。");
+    throw new Error(text || `验证码发送失败（HTTP ${res.status}）`);
+  }
+  return { verificationId: body.verification_id, expiresIn: body.expires_in ?? 600 };
+}
+
+/** 绑定凭证失效时 bindMyEmail 抛出的错误信息；界面据此清掉缓存的凭证。 */
+export const EMAIL_CODE_EXPIRED = "验证码已失效，请重新发送验证码。";
+
+/**
+ * 校验邮箱验证码，换取绑定用的凭证（10 分钟内有效）。
+ * 验证码只能校验成功一次，所以凭证由界面缓存，密码输错重试时不必重新发验证码。
+ */
+export async function verifyEmailBindCode(verificationId: string, code: string): Promise<string> {
+  const res = await fetch(`${GATEWAY}/auth/v1/verification/verify`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ verification_id: verificationId, verification_code: code }),
+  });
+  const body = (await res.json().catch(() => ({}))) as AuthError & {
+    verification_token?: string;
+  };
+  if (!res.ok || !body?.verification_token) {
+    throw new Error(
+      res.status >= 500
+        ? "验证服务暂时不可用，请稍后重试。"
+        : "验证码不正确或已过期（10 分钟内有效），请重新发送。",
+    );
+  }
+  return body.verification_token;
+}
+
+/**
+ * 绑定邮箱：用登录密码确认身份 → 写入（官方流程 = sudo_token + verification_token）。
+ * 回查读到邮箱后才算成功。
+ */
+export async function bindMyEmail(
+  email: string,
+  password: string,
+  verificationToken: string,
+): Promise<void> {
+  const sudoRes = await authedFetch(`/auth/v1/user/sudo`, {
+    method: "POST",
+    body: JSON.stringify({ password }),
+  });
+  const sudo = (await sudoRes.json().catch(() => ({}))) as AuthError & { sudo_token?: string };
+  if (!sudoRes.ok || !sudo?.sudo_token) {
+    const wrongPassword =
+      sudoRes.status === 400 || sudoRes.status === 401 || sudoRes.status === 403;
+    const detail = sudo?.error_description || sudo?.message || `HTTP ${sudoRes.status}`;
+    throw new Error(
+      wrongPassword
+        ? "登录密码不正确，无法确认是你本人。"
+        : `确认身份失败（${detail}），请稍后重试。`,
+    );
+  }
+  const editRes = await authedFetch(`/auth/v1/user/basic/edit`, {
+    method: "POST",
+    body: JSON.stringify({
+      email,
+      verification_token: verificationToken,
+      sudo_token: sudo.sudo_token,
+    }),
+  });
+  if (!editRes.ok) {
+    const detail = (await editRes.json().catch(() => ({}))) as AuthError;
+    const text = detail?.error_description || detail?.message || "";
+    if (/已被|already|occupied|in use/i.test(text)) {
+      throw new Error("这个邮箱已经被其他账号使用，请换一个邮箱。");
+    }
+    if (/verification_token|token.*(invalid|expired)|(invalid|expired).*token/i.test(text)) {
+      throw new Error(EMAIL_CODE_EXPIRED);
+    }
+    throw new Error(text ? `邮箱绑定失败：${text}` : `邮箱绑定失败（HTTP ${editRes.status}）`);
+  }
+  const me = await fetchMe();
+  if (me?.email.toLowerCase() !== email.toLowerCase()) {
+    throw new Error("绑定好像没有生效，请关闭个人资料后重新打开查看。");
   }
 }
 

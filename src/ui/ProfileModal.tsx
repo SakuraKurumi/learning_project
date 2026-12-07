@@ -1,4 +1,4 @@
-/** 个人资料弹窗：头像更换、昵称修改（登录用户自助）。 */
+/** 个人资料弹窗：头像更换、昵称修改、邮箱绑定（登录用户自助）。 */
 import { useEffect, useState } from "react";
 import {
   fileToAvatarDataUrl,
@@ -9,6 +9,13 @@ import {
 import * as tcb from "../cloud/tcb";
 import { Button, Icon, Notice } from "./kit";
 import { useApp } from "./state";
+
+/** 脱敏显示邮箱：abc***@qq.com。 */
+function maskEmail(value: string): string {
+  const at = value.lastIndexOf("@");
+  if (at <= 0) return value;
+  return `${value.slice(0, Math.min(3, at))}***${value.slice(at)}`;
+}
 
 export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { cloud } = useApp();
@@ -27,16 +34,52 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
   const [pwdMsg, setPwdMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
   const [pwdShow, setPwdShow] = useState(false);
   const [pwdShow2, setPwdShow2] = useState(false);
+  // 邮箱绑定：loading=读取中 / bound=已绑定 / none=未绑定 / error=读取失败
+  const [emailState, setEmailState] = useState<"loading" | "bound" | "none" | "error">("loading");
+  const [email, setEmail] = useState("");
+  const [bindEmailInput, setBindEmailInput] = useState("");
+  const [bindCode, setBindCode] = useState("");
+  const [bindPwd, setBindPwd] = useState("");
+  const [bindPwdShow, setBindPwdShow] = useState(false);
+  const [bindBusy, setBindBusy] = useState<"send" | "bind" | null>(null);
+  const [bindMsg, setBindMsg] = useState<{ tone: "info" | "error" | "warn"; text: string } | null>(
+    null,
+  );
+  const [resendIn, setResendIn] = useState(0);
+  const [verificationId, setVerificationId] = useState<string | null>(null);
+  // 验证码只能校验成功一次：校验通过后把凭证记在这里，密码输错重试时不必重新发验证码
+  const [verificationToken, setVerificationToken] = useState<string | null>(null);
 
-  // 打开时：拉取服务端昵称 + 本机头像 + 公开状态
+  // 发送验证码后的 60 秒重发倒计时
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const timer = setTimeout(() => setResendIn((n) => n - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [resendIn]);
+
+  // 打开时：拉取服务端昵称 + 邮箱 + 本机头像 + 公开状态
   useEffect(() => {
     if (!open || !uid) return;
     setAvatar(getStoredAvatar());
     const off = onAvatarChange(() => setAvatar(getStoredAvatar()));
+    setBindMsg(null);
+    setVerificationId(null);
+    setVerificationToken(null);
+    setResendIn(0);
+    setBindPwd("");
+    setEmailState("loading");
     tcb
       .fetchMe()
-      .then((me) => setNickname(me?.nickname || cloud.user?.username || ""))
-      .catch(() => setNickname(cloud.user?.username ?? ""));
+      .then((me) => {
+        // 同一次请求读昵称和邮箱：有邮箱=已绑定，没有=可绑定，读不到=显示重试
+        setNickname(me?.nickname || cloud.user?.username || "");
+        setEmail(me?.email ?? "");
+        setEmailState(me ? (me.email ? "bound" : "none") : "error");
+      })
+      .catch(() => {
+        setNickname(cloud.user?.username ?? "");
+        setEmailState("error");
+      });
     tcb
       .fetchMyVisibility(uid)
       .then((v) => setIsPublic(v.isPublic))
@@ -98,11 +141,12 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
       const msg = err instanceof Error ? err.message : String(err);
       setPwdMsg({
         tone: "error",
-        text: msg.includes("绑定") || msg.includes("email") || msg.includes("phone")
-          ? "该账号还没有绑定邮箱，请联系群主绑定后再修改密码。"
-          : msg.includes("未登录") || msg.includes("过期")
-            ? "登录状态已失效：请先退出登录，再重新登录后回来修改密码。"
-            : msg,
+        text:
+          msg.includes("绑定") || msg.includes("email") || msg.includes("phone")
+            ? "该账号还没有绑定邮箱，请先在上方的「邮箱」处绑定。"
+            : msg.includes("未登录") || msg.includes("过期")
+              ? "登录状态已失效：请先退出登录，再重新登录后回来修改密码。"
+              : msg,
       });
     } finally {
       setPwdBusy(false);
@@ -146,10 +190,90 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
       const msg = err instanceof Error ? err.message : String(err);
       setPwdMsg({
         tone: "error",
-        text: /code|验证码/i.test(msg) ? `验证码不正确或已过期（5 分钟有效），请重新发送。` : `密码修改失败：${msg}`,
+        text: /code|验证码/i.test(msg)
+          ? `验证码不正确或已过期（5 分钟有效），请重新发送。`
+          : `密码修改失败：${msg}`,
       });
     } finally {
       setPwdBusy(false);
+    }
+  }
+
+  /** 重新读取邮箱绑定状态（读取失败时的「重试」）。 */
+  function readEmail() {
+    setEmailState("loading");
+    tcb
+      .fetchMe()
+      .then((me) => {
+        setEmail(me?.email ?? "");
+        setEmailState(me ? (me.email ? "bound" : "none") : "error");
+      })
+      .catch(() => setEmailState("error"));
+  }
+
+  /** 给填写的邮箱发验证码。 */
+  async function sendBindCode() {
+    if (bindBusy) return;
+    const target = bindEmailInput.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(target)) {
+      setBindMsg({ tone: "error", text: "请先填写正确的邮箱地址。" });
+      return;
+    }
+    if (resendIn > 0) {
+      setBindMsg({ tone: "warn", text: `同一个邮箱 ${resendIn} 秒后才能重新发送，请稍等。` });
+      return;
+    }
+    setBindBusy("send");
+    setBindMsg(null);
+    try {
+      const res = await tcb.sendEmailBindCode(target);
+      setVerificationId(res.verificationId);
+      setVerificationToken(null);
+      setBindCode("");
+      setResendIn(60);
+      setBindMsg({ tone: "info", text: `验证码已发送到 ${target}，10 分钟内有效。` });
+    } catch (err) {
+      setBindMsg({
+        tone: "error",
+        text: err instanceof Error ? err.message : "验证码发送失败，请稍后重试。",
+      });
+    } finally {
+      setBindBusy(null);
+    }
+  }
+
+  /** 验证码 + 登录密码 → 绑定邮箱。 */
+  async function submitBind() {
+    if (bindBusy) return;
+    if (!verificationId) {
+      setBindMsg({ tone: "error", text: "请先点「发送验证码」。" });
+      return;
+    }
+    if (bindCode.length !== 6) {
+      setBindMsg({ tone: "error", text: "请输入邮箱收到的 6 位验证码。" });
+      return;
+    }
+    if (!bindPwd) {
+      setBindMsg({ tone: "error", text: "请输入登录密码，用来确认是你本人。" });
+      return;
+    }
+    setBindBusy("bind");
+    setBindMsg(null);
+    try {
+      const token = verificationToken ?? (await tcb.verifyEmailBindCode(verificationId, bindCode));
+      setVerificationToken(token);
+      await tcb.bindMyEmail(bindEmailInput.trim(), bindPwd, token);
+      setEmail(bindEmailInput.trim());
+      setEmailState("bound");
+      setBindCode("");
+      setBindPwd("");
+      setBindMsg({ tone: "info", text: "邮箱绑定成功。" });
+    } catch (err) {
+      const text = err instanceof Error ? err.message : "绑定失败，请稍后重试。";
+      if (text === tcb.EMAIL_CODE_EXPIRED) setVerificationToken(null);
+      setBindMsg({ tone: "error", text });
+    } finally {
+      setBindBusy(null);
     }
   }
 
@@ -160,7 +284,10 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
       className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-6"
       onClick={onClose}
     >
-      <div className="card w-full max-w-sm grid gap-3 p-5" onClick={(e) => e.stopPropagation()}>
+      <div
+        className="card grid max-h-[calc(100dvh-3rem)] w-full max-w-sm gap-3 overflow-y-auto p-5"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center gap-3">
           <label className="relative cursor-pointer" title="更换头像">
             {avatar ? (
@@ -239,6 +366,95 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
         {nickSaved ? <Notice>昵称已更新。</Notice> : null}
         {nickError ? <Notice tone="error">{nickError}</Notice> : null}
         <div className="grid gap-2 border-t border-stone-100 pt-3 dark:border-stone-800">
+          <div className="text-sm font-medium">邮箱</div>
+          {emailState === "loading" ? (
+            <p className="text-xs text-stone-400">正在读取…</p>
+          ) : emailState === "error" ? (
+            <div className="flex flex-wrap items-center gap-2 text-xs text-stone-400">
+              <span>邮箱状态读取失败</span>
+              <button
+                type="button"
+                onClick={readEmail}
+                className="font-medium text-brand-700 hover:underline dark:text-brand-400"
+              >
+                重试
+              </button>
+            </div>
+          ) : emailState === "bound" ? (
+            <>
+              <p className="text-sm">已绑定 {maskEmail(email)}</p>
+              <p className="text-xs text-stone-400">
+                修改密码的验证码会发到这个邮箱；绑定后不能更换。
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="text-xs text-stone-400">
+                绑定后可以用邮箱验证码修改密码。邮箱绑定后不能更换，请确认填写正确。
+              </p>
+              <input
+                className="input"
+                type="email"
+                inputMode="email"
+                autoCapitalize="none"
+                autoCorrect="off"
+                placeholder="你的邮箱"
+                value={bindEmailInput}
+                onChange={(e) => {
+                  setBindEmailInput(e.target.value);
+                  // 换了邮箱地址，之前发的验证码就不能再用
+                  setVerificationId(null);
+                  setVerificationToken(null);
+                  setBindMsg(null);
+                }}
+              />
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  variant="secondary"
+                  busy={bindBusy === "send"}
+                  onClick={() => void sendBindCode()}
+                >
+                  {resendIn > 0
+                    ? `${resendIn} 秒后重发`
+                    : verificationId
+                      ? "重新发送验证码"
+                      : "发送验证码"}
+                </Button>
+                <span className="text-xs text-stone-400">发送到上面填写的邮箱</span>
+              </div>
+              <input
+                className="input"
+                inputMode="numeric"
+                placeholder="邮箱收到的 6 位验证码"
+                value={bindCode}
+                onChange={(e) => setBindCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              />
+              <div className="relative">
+                <input
+                  className="input pr-10"
+                  type={bindPwdShow ? "text" : "password"}
+                  autoComplete="current-password"
+                  placeholder="登录密码（确认是你本人）"
+                  value={bindPwd}
+                  onChange={(e) => setBindPwd(e.target.value)}
+                />
+                <button
+                  type="button"
+                  onClick={() => setBindPwdShow(!bindPwdShow)}
+                  aria-label={bindPwdShow ? "隐藏登录密码" : "显示登录密码"}
+                  className="absolute top-1/2 right-2.5 -translate-y-1/2 text-stone-400 transition hover:text-stone-600 dark:hover:text-stone-200"
+                >
+                  <Icon name={bindPwdShow ? "eyeoff" : "eye"} className="size-4.5" />
+                </button>
+              </div>
+              <Button busy={bindBusy === "bind"} onClick={() => void submitBind()}>
+                绑定邮箱
+              </Button>
+            </>
+          )}
+          {bindMsg ? <Notice tone={bindMsg.tone}>{bindMsg.text}</Notice> : null}
+        </div>
+        <div className="grid gap-2 border-t border-stone-100 pt-3 dark:border-stone-800">
           <button
             type="button"
             className="self-start text-sm font-medium text-brand-700 hover:underline dark:text-brand-400"
@@ -306,7 +522,7 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
         </div>
         {pwdMsg ? <Notice tone={pwdMsg.tone}>{pwdMsg.text}</Notice> : null}
         <p className="text-xs text-stone-400">
-          验证码发送到账号绑定的邮箱；未绑定邮箱的账号请联系群主绑定后再修改密码。
+          验证码发送到账号绑定的邮箱；还没绑定的，请先在上方「邮箱」处绑定。
         </p>
       </div>
     </div>
