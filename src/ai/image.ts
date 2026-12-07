@@ -3,7 +3,9 @@ import type { ModelImage } from "./meal";
 
 /** Long side sent to the model: enough to read a plate, cheap in tokens. */
 const MODEL_SIDE = 1280;
-const THUMB_SIDE = 320;
+/** 存储用缩略图：256px/q0.65 控制云同步与快照体积（PG 资源点教训）。 */
+const THUMB_SIDE = 256;
+const THUMB_QUALITY = 0.65;
 
 async function resize(bitmap: ImageBitmap, side: number, quality: number): Promise<Blob> {
   const scale = Math.min(1, side / Math.max(bitmap.width, bitmap.height));
@@ -26,7 +28,7 @@ export async function preparePhoto(file: Blob): Promise<PreparedPhoto> {
   try {
     const [full, thumbnail] = await Promise.all([
       resize(bitmap, MODEL_SIDE, 0.85),
-      resize(bitmap, THUMB_SIDE, 0.7),
+      resize(bitmap, THUMB_SIDE, THUMB_QUALITY),
     ]);
     return {
       model: { data: new Uint8Array(await full.arrayBuffer()), mediaType: "image/jpeg" },
