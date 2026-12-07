@@ -336,7 +336,7 @@ export function Log({ date }: { date?: string | undefined }) {
         <div className="card grid gap-3">
           <p className="font-medium">请先连接 AI 模型。</p>
           <p className="text-sm text-stone-600 dark:text-stone-300">
-            热量估算由你选择的 AI 模型完成：支持 OpenAI、Anthropic、Google、Mistral、国内兼容接口或本地 Ollama。你的 API Key 会加密保存在当前浏览器中，仅直接发送给对应服务商。
+            热量估算由 AI 模型完成：默认用群主配置好的豆包（经云端代理，Key 不在本机）；也可以在设置里换成自己的模型（OpenAI 兼容接口），Key 会加密保存在当前浏览器中。
           </p>
           <div>
             <Button onClick={() => go({ name: "settings" })} icon="gear">

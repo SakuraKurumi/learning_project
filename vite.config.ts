@@ -2,12 +2,22 @@
  * Relative paths (the site lives under /calorie-ai-tracker/) and a CSP
  * injected into the built page.
  *
- * The CSP lets the page call any https API (your AI provider, models.dev) and
- * local model servers, and nothing else. It is left out of the dev server, whose hot reload needs inline scripts.
+ * The CSP lets the page call any https API (your AI provider) and local model
+ * servers, and nothing else. It is left out of the dev server, whose hot reload needs inline scripts.
  */
+import { fileURLToPath } from "node:url";
+
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, type Plugin } from "vite";
+
+/**
+ * 国外服务商的 SDK 已经卸载，所有接口都走 @ai-sdk/openai。llm-connect 里还留着按需加载它们的入口，
+ * 这里指到占位模块，开发预打包和正式打包才不会因为找不到包而失败。
+ */
+const UNINSTALLED_SDK = fileURLToPath(
+  new URL("./src/ai/uninstalled-providers.ts", import.meta.url),
+);
 
 export const CSP = [
   "default-src 'none'",
@@ -46,6 +56,14 @@ function head(): Plugin {
 export default defineConfig({
   base: "./",
   plugins: [react(), tailwindcss(), head()],
+  resolve: {
+    alias: {
+      "@ai-sdk/anthropic": UNINSTALLED_SDK,
+      "@ai-sdk/google": UNINSTALLED_SDK,
+      "@ai-sdk/mistral": UNINSTALLED_SDK,
+      "@ai-sdk/openai-compatible": UNINSTALLED_SDK,
+    },
+  },
   // 提前打包 Capacitor 桥（手机壳里检测原生环境/调起分享用），避免开发时首次 import 触发二次优化
   optimizeDeps: { include: ["@capacitor/core", "@capacitor/share"] },
   build: { target: "es2023", chunkSizeWarningLimit: 2000 },

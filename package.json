@@ -13,15 +13,10 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "test": "bun test src",
-    "test:e2e": "bun run build && playwright test",
-    "catalog": "llm-models catalog --npm callable --require openai,anthropic,google,mistral --out public/models.json"
+    "test:e2e": "bun run build && playwright test"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "4.0.87",
-    "@ai-sdk/google": "4.0.104",
-    "@ai-sdk/mistral": "4.0.71",
     "@ai-sdk/openai": "4.0.101",
-    "@ai-sdk/openai-compatible": "3.0.77",
     "@capacitor/core": "^6.2.4",
     "@capacitor/filesystem": "^6.0.4",
     "@capacitor/share": "^6.0.4",
@@ -29,7 +24,6 @@
     "echarts": "^6.1.0",
     "idb": "8.0.4",
     "llm-connect": "2.7.0",
-    "llm-models": "1.14.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "10.1.0",

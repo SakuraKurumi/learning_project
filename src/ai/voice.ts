@@ -22,8 +22,7 @@ export function voiceRoute(
   return transcriptionProblem(settings) ? null : "transcribe";
 }
 
-export const NO_VOICE =
-  "当前模型不支持音频输入，且服务商不支持语音转文字。请在设置中选择支持音频的模型（如 Gemini）或支持转写的服务商（如 OpenAI、Mistral、Groq），或直接打字记录。";
+export const NO_VOICE = "当前接口不支持语音输入，也不提供语音转文字。请直接打字记录。";
 
 export function voiceLabel(route: VoiceRoute | null): string {
   if (route === "audio") return "录音将直接发送给你的模型识别。";

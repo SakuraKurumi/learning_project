@@ -1,10 +1,10 @@
-/** Your model (llm-connect's settings store), the sync with GitHub and your data. */
-import { ENDPOINT_PRESETS, RESPONSE_LANGUAGES } from "llm-connect";
+/** The AI model (endpoint + model name + key), the cloud account and your data. */
+import { isLoopbackHost, RESPONSE_LANGUAGES } from "llm-connect";
 import { useLlmSettings } from "llm-connect/react";
 import { Share } from "@capacitor/share";
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
 import { useEffect, useRef, useState } from "react";
-import { llm } from "../ai/settings";
+import { loadLlmSettings, llm, type VendorPreset, VENDOR_PRESETS } from "../ai/settings";
 import * as tcb from "../cloud/tcb";
 import { voiceLabel, voiceRoute } from "../ai/voice";
 import { dayKey } from "../data/dates";
@@ -23,6 +23,15 @@ const TEST_REASONS: Record<string, string> = {
   config: "配置不完整：缺少 API Key、模型或接口地址。",
   insecure: "仅允许在本地（localhost）使用明文 http。",
 };
+
+/** 本机（localhost）上自己搭的模型服务不用 Key；其它接口都要。 */
+function isLocalEndpoint(url: string): boolean {
+  try {
+    return isLoopbackHost(new URL(url.trim()).hostname);
+  } catch {
+    return false;
+  }
+}
 
 /** 背景主题：改的是全局颜色变量，点选即时生效。 */
 function AppearanceSection() {
@@ -60,10 +69,22 @@ export function Settings() {
   const d = state.draft;
 
   useEffect(() => {
-    void llm.load().then(() => llm.open());
+    // 等启动时的配置加载（含老配置迁移）全部做完，再从「已保存的配置」打开表单。
+    // 一打开就直达设置页时两件事会同时进行，各读各的会拿到旧数据，表单显示成空白。
+    void loadLlmSettings().then(() => {
+      llm.open();
+      // 现在只有「自己的接口」一种方式（没有内置服务商可选）
+      if (!llm.getState().draft.custom) llm.toggleCustom(true);
+    });
   }, []);
 
   async function save() {
+    // 云端厂商都要 Key（只有本机 localhost 上自己搭的服务不用）。没填也允许保存的话，
+    // 界面看起来配置好了，之后每次识别却都会失败，所以在这里拦住。
+    if (!state.apiKey.trim() && !isLocalEndpoint(d.customEndpoint)) {
+      setSaved("请先填写这个接口的 API Key。");
+      return;
+    }
     const r = await llm.save();
     setSaved(
       r.ok
@@ -71,181 +92,84 @@ export function Settings() {
           ? "已保存。"
           : STORED_FOR_PAGE
         : r.reason === "incomplete"
-          ? "请先选择模型并填写 API Key。"
+          ? "请先填写接口地址、模型名称和 API Key。"
           : r.reason === "insecure-endpoint"
             ? "仅允许 localhost 使用明文 http。"
             : "接口地址（URL）格式无效。",
     );
   }
 
-  const models = state.models.slice(0, 200);
-  const vision = (input?: string[]) => (input ? input.includes("image") : undefined);
+  /** 这个预设是不是当前填的内容。默认豆包和自带 Key 的豆包地址、模型相同，靠 Key 区分。 */
+  const presetActive = (p: VendorPreset) =>
+    d.customEndpoint === p.endpoint &&
+    d.customModel === p.model &&
+    (p.apiKey ? state.apiKey === p.apiKey : !!state.apiKey && state.apiKey !== "proxy");
+
+  /**
+   * 点预设：填好接口地址和模型名。Key 一律重置——默认豆包换成代理占位值，其它厂商清空、等用户填自己的 Key，
+   * 免得把豆包的占位值或别家的 Key 原样发给这一家。
+   */
+  function applyPreset(p: VendorPreset) {
+    // 「清除配置」后表单会退回非自定义状态，这里扳回来，否则地址和模型名存不下来
+    llm.toggleCustom(true);
+    llm.setEndpoint(p.endpoint);
+    llm.setCustomModel(p.model);
+    llm.setApiKey(p.apiKey ?? "");
+    llm.setLanguage("zh");
+  }
 
   return (
     <>
       <PageTitle
         title="设置"
-        subtitle="自带大模型 API Key，所有请求直接从浏览器发往你的模型服务商，不经过任何第三方服务器。"
+        subtitle="默认用群主配置好的豆包（经云端代理，Key 不在本机）。也可以换成自己的模型：填接口地址、模型名和 Key。"
       />
 
       <AppearanceSection />
 
       <section className="card mt-4 grid gap-4">
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="font-semibold">AI 模型</h2>
-          <div
-            className="grid shrink-0 grid-cols-2 gap-1 rounded-xl bg-stone-100 p-1 text-sm whitespace-nowrap dark:bg-stone-800"
-            role="tablist"
-          >
-            {[false, true].map((custom) => (
+        <h2 className="font-semibold">AI 模型</h2>
+
+        <div className="grid gap-2">
+          <span className="label">常用预设（帮你填好接口地址和模型名，可以再改）</span>
+          <div className="flex flex-wrap gap-2">
+            {VENDOR_PRESETS.map((p) => (
               <button
-                key={String(custom)}
+                key={p.id}
                 type="button"
-                role="tab"
-                aria-selected={d.custom === custom}
-                onClick={() => llm.toggleCustom(custom)}
-                className={`rounded-lg px-3 py-1 font-medium ${d.custom === custom ? "bg-white shadow-sm dark:bg-brand-900/70 dark:text-brand-200" : "text-stone-500"}`}
+                className="chip"
+                aria-pressed={presetActive(p)}
+                onClick={() => applyPreset(p)}
               >
-                {custom ? "本地 / 自定义接口" : "内置服务商"}
+                {p.name}
               </button>
             ))}
           </div>
+          <p className="text-xs text-stone-500 dark:text-stone-400">
+            只有豆包在本应用里实测过；其他厂商的地址和模型名来自各家官方文档，没有在本应用里测过。
+          </p>
         </div>
-
-        {d.custom ? (
-          <>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                className="chip"
-                aria-pressed={d.customEndpoint === "https://ark.cn-beijing.volces.com/api/v3"}
-                onClick={() => {
-                  llm.setEndpoint("https://ark.cn-beijing.volces.com/api/v3");
-                  llm.setCustomModel("doubao-seed-2-1-lite-260915");
-                  llm.setLanguage("zh");
-                }}
-              >
-                豆包（火山方舟）
-              </button>
-              {Object.values(ENDPOINT_PRESETS).map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  className="chip"
-                  aria-pressed={d.customEndpoint === p.endpoint}
-                  onClick={() => llm.applyPreset(p)}
-                >
-                  {p.name}
-                </button>
-              ))}
-            </div>
-            <label>
-              <span className="label">接口地址（兼容 OpenAI 格式）</span>
-              <input
-                className="input"
-                placeholder="http://localhost:11434/v1"
-                value={d.customEndpoint}
-                onChange={(e) => llm.setEndpoint(e.target.value)}
-              />
-            </label>
-            <label>
-              <span className="label">模型名称</span>
-              <input
-                className="input"
-                placeholder="llama3.2-vision"
-                value={d.customModel}
-                onChange={(e) => llm.setCustomModel(e.target.value)}
-              />
-            </label>
-          </>
-        ) : (
-          <>
-            <label>
-              <span className="label">服务商</span>
-              <select
-                className="input"
-                value={d.providerId}
-                onChange={(e) => llm.selectProvider(e.target.value)}
-                disabled={state.catalogStatus === "loading"}
-              >
-                {state.catalogStatus === "loading" ? <option>正在加载模型目录…</option> : null}
-                <optgroup label="推荐">
-                  {state.providers.recommended.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="其他">
-                  {state.providers.others.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </optgroup>
-              </select>
-            </label>
-            {state.catalogStatus === "error" ? (
-              <Notice tone="error">
-                无法加载模型目录。{" "}
-                <button type="button" className="underline" onClick={() => llm.retryCatalog()}>
-                  重试
-                </button>
-              </Notice>
-            ) : null}
-            <div>
-              <label>
-                <span className="label">模型</span>
-                <input
-                  className="input mb-2"
-                  placeholder="搜索模型…"
-                  value={state.search}
-                  onChange={(e) => llm.setSearch(e.target.value)}
-                />
-              </label>
-              <div
-                className="max-h-56 overflow-y-auto rounded-xl border border-stone-200 dark:border-stone-800"
-                role="listbox"
-                aria-label="模型列表"
-              >
-                {models.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    role="option"
-                    aria-selected={d.model === m.id}
-                    onClick={() => llm.selectModel(m.id)}
-                    className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm transition ${
-                      d.model === m.id
-                        ? "bg-brand-50 font-semibold text-brand-900 dark:bg-brand-900/40 dark:text-brand-100"
-                        : "hover:bg-stone-50 dark:hover:bg-stone-800"
-                    }`}
-                  >
-                    <span className="truncate">
-                      {m.name}
-                      {state.recommendedModel?.id === m.id ? (
-                        <span className="ml-2 text-xs text-brand-700 dark:text-brand-400">
-                          推荐
-                        </span>
-                      ) : null}
-                    </span>
-                    {vision(m.input) ? (
-                      <span className="shrink-0 rounded-full bg-stone-100 px-2 py-0.5 text-[11px] text-stone-600 dark:bg-stone-800 dark:text-stone-300">
-                        支持识图
-                      </span>
-                    ) : null}
-                  </button>
-                ))}
-                {models.length === 0 ? (
-                  <p className="px-3 py-2 text-sm text-stone-500">没有匹配的模型。</p>
-                ) : null}
-              </div>
-            </div>
-          </>
-        )}
+        <label>
+          <span className="label">接口地址（兼容 OpenAI 格式）</span>
+          <input
+            className="input"
+            placeholder="https://ark.cn-beijing.volces.com/api/v3"
+            value={d.customEndpoint}
+            onChange={(e) => llm.setEndpoint(e.target.value)}
+          />
+        </label>
+        <label>
+          <span className="label">模型名称（要选支持识图的）</span>
+          <input
+            className="input"
+            placeholder="doubao-seed-2-1-lite-260915"
+            value={d.customModel}
+            onChange={(e) => llm.setCustomModel(e.target.value)}
+          />
+        </label>
 
         <label>
-          <span className="label">API Key{d.custom ? "（本地服务可留空）" : ""}</span>
+          <span className="label">API Key（默认豆包已代填；用其他厂商请换成自己的 Key）</span>
           <input
             className="input font-mono"
             type="password"
@@ -294,7 +218,13 @@ export function Settings() {
           </Button>
           <Button
             variant="ghost"
-            onClick={() => void llm.clear().then(() => setSaved("已清除设置。"))}
+            onClick={() =>
+              // 清除后表单仍是「自定义接口」这一种，方便直接点预设重新填
+              void llm.clear().then(() => {
+                llm.toggleCustom(true);
+                setSaved("已清除设置。");
+              })
+            }
           >
             清除配置
           </Button>

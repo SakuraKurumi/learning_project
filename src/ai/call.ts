@@ -79,9 +79,7 @@ export function hasImage(messages: ModelMessage[]): boolean {
 export function preflight(ctx: CallContext, messages: ModelMessage[]): Capabilities {
   const capabilities = ctx.capabilities ?? capabilitiesOf(ctx.settings);
   if (hasImage(messages) && !capabilities.vision) {
-    throw new AiError(
-      "This model does not accept photos. Pick a vision model in Settings (GPT, Claude, Gemini…), or describe the meal in words.",
-    );
+    throw new AiError("当前模型不支持识图。请到设置里换一个支持图片的模型，或改用文字描述这一餐。");
   }
   const problem = callProblem(ctx.settings, { messages }, capabilities);
   if (problem) throw new AiError(problem.message);

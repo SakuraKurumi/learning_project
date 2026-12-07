@@ -29,10 +29,11 @@ function arkFetch() {
   };
 }
 
-/** 云端代理地址（.env VITE_AI_PROXY_URL）：Key 在云函数环境变量里，前端不再内置。 */
-export const AI_PROXY_URL = (
-  import.meta as unknown as { env?: Record<string, string> } | undefined
-)?.env?.VITE_AI_PROXY_URL;
+/**
+ * 云端代理地址（.env VITE_AI_PROXY_URL）：Key 在云函数环境变量里，前端不再内置。
+ * 必须直接写 import.meta.env.X：本地开发服务器只认这一种写法，绕一下（类型断言、可选链）就读不到。
+ */
+export const AI_PROXY_URL = import.meta.env.VITE_AI_PROXY_URL as string | undefined;
 
 /** The Ark model. Default 豆包（无自带 Key）走云端 ai-proxy 代理；自带 Key 直连 Ark。 */
 export function arkModel(settings: LlmSettings): LanguageModel | null {
