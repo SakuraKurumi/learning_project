@@ -3,7 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { fileToPhotoDataUrl } from "../cloud/avatar";
 import * as tcb from "../cloud/tcb";
 import { dayKey, relativeDay } from "../data/dates";
-import { MEAL_TYPES } from "../data/model";
+import { type Entry, MEAL_TYPES } from "../data/model";
 import { entryTotals } from "../data/stats";
 import { Button, Icon, MacroLine, Notice, Spinner } from "./kit";
 import { DateNav } from "./DateNav";
@@ -15,7 +15,7 @@ const MEAL_LABELS = { breakfast: "早餐", lunch: "午餐", dinner: "晚餐", sn
 /** 收到的评价被查看后派发，顶栏红点据此熄灭。 */
 const FEEDBACK_SEEN = "diary-feedback-seen";
 
-/** 从「收到的评价」点回复带过去的上下文：跳到对应记录页后自动进入回复状态。 */
+/** 从「收到的评价」点回复带过去的上下文：跳到那一餐的详情页后自动进入回复状态。 */
 let pendingReply: {
   rootId: string;
   /** 被点「回复」的那条评论本身：跳转定位用。 */
@@ -23,7 +23,12 @@ let pendingReply: {
   name: string;
   indirect: boolean;
   dateKey: string;
+  /** 被评价的那一餐（记录 id）。 */
+  entryId: string;
 } | null = null;
+
+/** 评价落款用的昵称：第一次发之前查一次，之后沿用，省掉每次发评价前的那次请求。 */
+let authorNameCache: { uid: string; name: string } | null = null;
 
 function fmtTime(iso: string): string {
   const d = new Date(iso);
@@ -161,9 +166,16 @@ function PeerList() {
   );
 }
 
+/** 「收到的评价」里被评价的是哪一餐：从本机自己的记录里找（新评价才挂在具体某一餐上）。 */
+function feedbackTarget(entryId: string, entries: Entry[]): string {
+  const entry = entries.find((e) => e.id === entryId);
+  if (!entry) return "一餐（记录已删除）";
+  return `${MEAL_LABELS[entry.mealType] ?? "一餐"}「${entry.title}」`;
+}
+
 /** 收到的评价：列出别人对我记录的评价，打开即标记已读。 */
 function FeedbackList() {
-  const { cloud } = useApp();
+  const { cloud, entries } = useApp();
   const uid = cloud.user?.uid;
   const [items, setItems] = useState<tcb.PublicComment[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -210,7 +222,8 @@ function FeedbackList() {
             <div className="text-sm">
               <span className="font-semibold">{c.authorName || "群友"}</span>
               <span className="text-stone-500 dark:text-stone-400">
-                {" "}评价了 {relativeDay(c.dateKey, dayKey())} 的记录
+                {" "}评价了 {relativeDay(c.dateKey, dayKey())} 的
+                {c.entryId ? feedbackTarget(c.entryId, entries) : "记录"}
               </span>
             </div>
             <p className="mt-0.5 text-sm text-stone-700 dark:text-stone-200">{c.body}</p>
@@ -221,17 +234,24 @@ function FeedbackList() {
                 className="underline transition hover:text-brand-600"
                 onClick={() => {
                   if (!uid) return;
-                  pendingReply = {
-                    rootId: c.parentId ?? c.id,
-                    scrollId: c.id,
-                    name: c.authorName || "群友",
-                    indirect: !!c.parentId,
-                    dateKey: c.dateKey,
-                  };
-                  go({ name: "peers", uid, date: c.dateKey });
+                  if (c.entryId) {
+                    // 新评价挂在某一餐上：直达那一餐，并进入回复状态
+                    pendingReply = {
+                      rootId: c.parentId ?? c.id,
+                      scrollId: c.id,
+                      name: c.authorName || "群友",
+                      indirect: !!c.parentId,
+                      dateKey: c.dateKey,
+                      entryId: c.entryId,
+                    };
+                    go({ name: "entry", uid, date: c.dateKey, id: c.entryId });
+                  } else {
+                    // 旧评价是按天存的，只能看
+                    go({ name: "peers", uid, date: c.dateKey });
+                  }
                 }}
               >
-                回复
+                {c.entryId ? "回复" : "查看"}
               </button>
             </div>
           </div>
@@ -245,32 +265,36 @@ function FeedbackList() {
 function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
   const { cloud } = useApp();
   const self = cloud.user?.uid === peerUid;
-  const [info, setInfo] = useState<tcb.PublicDay | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  // 数据只认「当前这个人、这一天」的：换人换日期时第一帧就是加载中，
+  // 不会先用上一天的数据画一遍再重画（评价区也就不会跟着多拉一次）
+  const key = `${peerUid}|${date}`;
+  const [state, setState] = useState<{
+    key: string;
+    info: tcb.PublicDay | null;
+    error: string | null;
+  } | null>(null);
+  const current = state?.key === key ? state : null;
+  const info = current?.info ?? null;
+  const error = current?.error ?? null;
+  const loading = current === null;
   const [viewing, setViewing] = useState<string | null>(null);
   const today = dayKey();
 
   useEffect(() => {
     let alive = true;
-    setLoading(true);
-    setError(null);
     tcb
       .fetchPublicDay(peerUid, date)
       .then((d) => {
-        if (!alive) return;
-        setInfo(d);
-        setLoading(false);
+        if (alive) setState({ key, info: d, error: null });
       })
       .catch((err) => {
-        if (!alive) return;
-        setError(err instanceof Error ? err.message : String(err));
-        setLoading(false);
+        if (alive)
+          setState({ key, info: null, error: err instanceof Error ? err.message : String(err) });
       });
     return () => {
       alive = false;
     };
-  }, [peerUid, date]);
+  }, [peerUid, date, key]);
 
   const totals = useMemo(() => {
     const t = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
@@ -384,9 +408,21 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
                             </div>
                             <MacroLine n={t} />
                           </div>
-                          <div className="num shrink-0 text-right font-semibold">
-                            {Math.round(t.kcal)}
-                            <span className="ml-0.5 text-xs font-normal text-stone-500">千卡</span>
+                          <div className="grid shrink-0 justify-items-end gap-0.5">
+                            <div className="num text-right font-semibold">
+                              {Math.round(t.kcal)}
+                              <span className="ml-0.5 text-xs font-normal text-stone-500">千卡</span>
+                            </div>
+                            {/* 评价挂在每一餐上：点进去看和写 */}
+                            <button
+                              type="button"
+                              aria-label={`评价 ${e.title}`}
+                              onClick={() => go({ name: "entry", uid: peerUid, date, id: e.id })}
+                              className="flex items-center gap-1 text-xs text-stone-400 transition hover:text-brand-600"
+                            >
+                              <Icon name="chat" className="size-3.5" />
+                              {e.comment_count ? `${e.comment_count} 评价` : "评价"}
+                            </button>
                           </div>
                           {self ? (
                             <button
@@ -443,19 +479,25 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
   );
 }
 
-/** 某人某天记录的评价列表（根评论+缩进回复）+ 输入框（可带图片）；自己的天只读展示。 */
+/**
+ * 评价区。给了 entryId = 「这一餐的评价区」：只列这一餐的评价，输入框写的就是对这一餐的评价。
+ * 不给 = 当天页底部按天的内容：「催记录」提醒（可回复）和改版前的旧评价（只看不回复），没有输入框。
+ */
 export function Comments({
   targetUid,
   dateKey,
+  entryId,
   hasEntries,
   selfView,
 }: {
   targetUid: string;
   dateKey: string;
+  entryId?: string | undefined;
   hasEntries: boolean;
   selfView?: boolean;
 }) {
   const { cloud } = useApp();
+  const entryMode = !!entryId;
   const canInteract = !selfView;
   const [items, setItems] = useState<tcb.PublicComment[] | null>(null);
   const [text, setText] = useState("");
@@ -475,17 +517,17 @@ export function Comments({
   useEffect(() => {
     let alive = true;
     tcb
-      .fetchComments(targetUid, dateKey)
+      .fetchComments(targetUid, dateKey, entryMode ? entryId : null)
       .then((list) => alive && setItems(list))
       .catch((err) => alive && setError(err instanceof Error ? err.message : String(err)));
     return () => {
       alive = false;
     };
-  }, [targetUid, dateKey]);
+  }, [targetUid, dateKey, entryMode, entryId]);
 
   // 从「收到的评价」点回复跳过来：直接进入对该条评论的回复状态
   useEffect(() => {
-    if (pendingReply && pendingReply.dateKey === dateKey) {
+    if (pendingReply && pendingReply.entryId === entryId) {
       setReplyTo({
         rootId: pendingReply.rootId,
         scrollId: pendingReply.scrollId,
@@ -494,7 +536,7 @@ export function Comments({
       });
       pendingReply = null;
     }
-  }, [dateKey]);
+  }, [entryId]);
 
   // 选定回复目标后：自动滚到那一条评论（持续高亮），回复框就出现在它下面
   useEffect(() => {
@@ -510,22 +552,35 @@ export function Comments({
     setError(null);
     try {
       let authorName = cloud.user?.username ?? "";
-      try {
-        const me = await tcb.fetchMe();
-        if (me?.nickname) authorName = me.nickname;
-      } catch {
-        // 拉不到昵称就用用户名
+      if (authorNameCache?.uid === cloud.user?.uid && authorNameCache) {
+        authorName = authorNameCache.name;
+      } else {
+        try {
+          const me = await tcb.fetchMe();
+          if (me?.nickname) authorName = me.nickname;
+        } catch {
+          // 拉不到昵称就用用户名
+        }
+        authorNameCache = cloud.user ? { uid: cloud.user.uid, name: authorName } : null;
       }
       // 回复别人的回复时带上前缀，标明在回复谁（回复都平铺在根评论下）
       const body2 = replyTo?.indirect ? `回复 @${replyTo.name}：${body}` : body;
-      await tcb.addComment(targetUid, dateKey, body2, authorName, {
+      const created = await tcb.addComment(targetUid, dateKey, body2, authorName, {
         parentId: replyTo?.rootId ?? null,
         photo,
+        entryId: entryMode ? (entryId ?? null) : null,
       });
       setText("");
       setPhoto(null);
       setReplyTo(null);
-      setItems(await tcb.fetchComments(targetUid, dateKey));
+      // 写入的同时已经拿到新评价，直接接在列表末尾；拿不到才重新拉一遍
+      if (created) setItems((prev) => [...(prev ?? []), created]);
+      else setItems(await tcb.fetchComments(targetUid, dateKey, entryMode ? entryId : null));
+      // 通知动态流：这一餐的评价数 +1，回到动态不用手动刷新
+      if (created?.entryId)
+        window.dispatchEvent(
+          new CustomEvent("diary-comment-added", { detail: { entryId: created.entryId } }),
+        );
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -625,7 +680,8 @@ export function Comments({
     </div>
   );
 
-  const renderBody = (c: tcb.PublicComment, isReply: boolean) => (
+  /** 评价正文；replyable = 这条下面显示「回复」。 */
+  const renderBody = (c: tcb.PublicComment, isReply: boolean, replyable: boolean) => (
     <div className={isReply ? "min-w-0 flex-1" : "min-w-0 flex-1"}>
       <div className="text-sm">
         <span className="font-semibold">{c.authorName || "群友"}</span>
@@ -644,7 +700,7 @@ export function Comments({
           className="mt-1.5 max-h-44 rounded-lg object-cover"
         />
       ) : null}
-      {canInteract ? (
+      {replyable ? (
         <button
           type="button"
           className="mt-1 text-xs text-stone-400 transition hover:text-brand-600"
@@ -659,83 +715,113 @@ export function Comments({
     </div>
   );
 
-  return (
-    <>
-      <section className="card mt-4 grid gap-3 p-4">
-        <h2 className="font-semibold">评价（{items?.length ?? 0}）</h2>
-        {items && items.length > 0 ? (
-          <ul className="grid gap-4">
-            {roots.map((c) => (
+  /** 一条根评价和它下面的回复；replyable = 每条下面显示「回复」。 */
+  const renderThread = (c: tcb.PublicComment, replyable: boolean) => (
+    <li
+      key={c.id}
+      id={`comment-${c.id}`}
+      className={`scroll-mt-24 border-b border-stone-100 pb-4 transition-colors last:border-0 last:pb-0 dark:border-stone-800 ${
+        highlightId === c.id
+          ? "rounded-xl bg-brand-50 ring-1 ring-brand-400 dark:bg-brand-900/40 dark:ring-brand-600"
+          : ""
+      }`}
+    >
+      <div className="flex items-start gap-3 p-1">
+        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-stone-100 text-sm font-bold text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+          {(c.authorName || "友").trim().slice(0, 1)}
+        </span>
+        {renderBody(c, false, replyable)}
+      </div>
+      {replyTo?.scrollId === c.id ? (
+        <div className="mt-2 rounded-xl bg-brand-50/70 p-2.5 ring-1 ring-brand-200 dark:bg-brand-900/30 dark:ring-brand-800">
+          {composerBody}
+        </div>
+      ) : null}
+      {repliesOf(c.id).length > 0 ? (
+        <ul className="mt-2.5 grid gap-2.5 pl-12">
+          {repliesOf(c.id).map((r) => (
+            <Fragment key={r.id}>
               <li
-                key={c.id}
-                id={`comment-${c.id}`}
-                className={`scroll-mt-24 border-b border-stone-100 pb-4 transition-colors last:border-0 last:pb-0 dark:border-stone-800 ${
-                  highlightId === c.id
-                    ? "rounded-xl bg-brand-50 ring-1 ring-brand-400 dark:bg-brand-900/40 dark:ring-brand-600"
+                id={`comment-${r.id}`}
+                className={`flex scroll-mt-28 items-start gap-2.5 rounded-xl p-1 transition-colors ${
+                  highlightId === r.id
+                    ? "bg-brand-50 ring-1 ring-brand-400 dark:bg-brand-900/40 dark:ring-brand-600"
                     : ""
                 }`}
               >
-                <div className="flex items-start gap-3 p-1">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-stone-100 text-sm font-bold text-stone-600 dark:bg-stone-800 dark:text-stone-300">
-                    {(c.authorName || "友").trim().slice(0, 1)}
-                  </span>
-                  {renderBody(c, false)}
-                </div>
-                {replyTo?.scrollId === c.id ? (
-                  <div className="mt-2 rounded-xl bg-brand-50/70 p-2.5 ring-1 ring-brand-200 dark:bg-brand-900/30 dark:ring-brand-800">
-                    {composerBody}
-                  </div>
-                ) : null}
-                {repliesOf(c.id).length > 0 ? (
-                  <ul className="mt-2.5 grid gap-2.5 pl-12">
-                    {repliesOf(c.id).map((r) => (
-                      <Fragment key={r.id}>
-                        <li
-                          id={`comment-${r.id}`}
-                          className={`flex scroll-mt-28 items-start gap-2.5 rounded-xl p-1 transition-colors ${
-                            highlightId === r.id
-                              ? "bg-brand-50 ring-1 ring-brand-400 dark:bg-brand-900/40 dark:ring-brand-600"
-                              : ""
-                          }`}
-                        >
-                          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-stone-100 text-xs font-bold text-stone-600 dark:bg-stone-800 dark:text-stone-300">
-                            {(r.authorName || "友").trim().slice(0, 1)}
-                          </span>
-                          {renderBody(r, true)}
-                        </li>
-                        {replyTo?.scrollId === r.id ? (
-                          <div className="rounded-xl bg-brand-50/70 p-2.5 ring-1 ring-brand-200 dark:bg-brand-900/30 dark:ring-brand-800">
-                            {composerBody}
-                          </div>
-                        ) : null}
-                      </Fragment>
-                    ))}
-                  </ul>
-                ) : null}
+                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-stone-100 text-xs font-bold text-stone-600 dark:bg-stone-800 dark:text-stone-300">
+                  {(r.authorName || "友").trim().slice(0, 1)}
+                </span>
+                {renderBody(r, true, replyable)}
               </li>
-            ))}
-          </ul>
-      ) : (
-        <div className="grid gap-2.5 text-sm text-stone-500 dark:text-stone-400">
-          <p>
-            {selfView
-              ? "别人给你的评价会显示在这里（自己不能评价自己）。"
-              : hasEntries
-                ? "还没有评价。夸夸TA今天吃得不赖，或者提醒一句少吃点零食。"
-                : "TA 这天还没有记录。留言催催 TA，对方会收到提醒。"}
-          </p>
-          {canInteract && !hasEntries ? (
+              {replyTo?.scrollId === r.id ? (
+                <div className="rounded-xl bg-brand-50/70 p-2.5 ring-1 ring-brand-200 dark:bg-brand-900/30 dark:ring-brand-800">
+                  {composerBody}
+                </div>
+              ) : null}
+            </Fragment>
+          ))}
+        </ul>
+      ) : null}
+    </li>
+  );
+
+  // 没有输入框可显示错误时（自己看自己的评价、当天的只读区），读取失败单独提示
+  const composerVisible = replyTo ? true : entryMode && canInteract;
+
+  if (!entryMode) {
+    // 当天页：按天的只剩「催记录」提醒和改版前的旧评价
+    const nudges = roots.filter((c) => c.body === tcb.NUDGE_TEXT);
+    const old = roots.filter((c) => c.body !== tcb.NUDGE_TEXT);
+    return (
+      <>
+        {error && !composerVisible ? <Notice tone="error">{error}</Notice> : null}
+        {nudges.length > 0 ? (
+          <section className="card mt-4 grid gap-3 p-4">
+            <h2 className="font-semibold">提醒（{nudges.length}）</h2>
+            <ul className="grid gap-4">{nudges.map((c) => renderThread(c, true))}</ul>
+          </section>
+        ) : null}
+        {old.length > 0 ? (
+          <section className="card mt-4 grid gap-3 p-4">
+            <h2 className="font-semibold">早前的评价（{old.length}）</h2>
+            <p className="text-xs text-stone-500 dark:text-stone-400">
+              这些是改版前按「整天」写的评价，只能看。现在的评价都挂在具体某一餐下面。
+            </p>
+            <ul className="grid gap-4">{old.map((c) => renderThread(c, false))}</ul>
+          </section>
+        ) : null}
+        {canInteract && !hasEntries && nudges.length === 0 ? (
+          <section className="card mt-4 grid gap-2.5 p-4 text-sm text-stone-500 dark:text-stone-400">
+            <p>TA 这天还没有记录。留言催催 TA，对方会收到提醒。</p>
             <div>
               <Button variant="secondary" icon="send" busy={busy} onClick={() => void nudge()}>
                 催 TA 记录
               </Button>
             </div>
-          ) : null}
-        </div>
-      )}
+          </section>
+        ) : null}
+      </>
+    );
+  }
+
+  return (
+    <>
+      {error && !composerVisible ? <Notice tone="error">{error}</Notice> : null}
+      <section className="card mt-4 grid gap-3 p-4">
+        <h2 className="font-semibold">评价（{items?.length ?? 0}）</h2>
+        {items && items.length > 0 ? (
+          <ul className="grid gap-4">{roots.map((c) => renderThread(c, true))}</ul>
+        ) : (
+          <p className="text-sm text-stone-500 dark:text-stone-400">
+            {selfView
+              ? "别人给你的评价会显示在这里（自己不能评价自己）。"
+              : "还没有评价。夸夸TA这餐吃得不错，或者提醒一句少吃点零食。"}
+          </p>
+        )}
       </section>
 
-      {/* 非回复状态：输入框吸底在页面底部；回复时就地出现在目标评论下方 */}
+      {/* 非回复状态：输入框吸底在页面底部；回复时就地出现在目标评价下方 */}
       {canInteract && !replyTo ? (
         <div className="sticky bottom-16 z-10 mt-3 sm:bottom-4">
           <div className="card p-3 shadow-lg ring-1 ring-stone-200 dark:ring-stone-800">

@@ -1,4 +1,4 @@
-/** 单条记录详情：动态流点进来的大图 + 营养明细，下方是该天的评价区（按天）。 */
+/** 单条记录详情：动态流点进来的大图 + 营养明细，下方是这一餐的评价区。 */
 import { useEffect, useMemo, useState } from "react";
 import * as tcb from "../cloud/tcb";
 import { entryTotals } from "../data/stats";
@@ -209,11 +209,12 @@ export function EntryDetail({ uid, date, id }: { uid: string; date: string; id: 
         ) : null}
       </section>
 
-      {/* 该天的评价区（按天汇总） */}
+      {/* 这一餐的评价区：评价挂在具体某一餐上，这里写的就是对这一餐的评价 */}
       <div className="mt-4">
         <Comments
           targetUid={uid}
           dateKey={date}
+          entryId={id}
           hasEntries={(info?.entries.length ?? 0) > 0}
           selfView={self}
         />

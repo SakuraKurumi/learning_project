@@ -434,7 +434,12 @@ export interface PublicComment {
   parentId: string | null;
   /** 评论配图（data URL）。 */
   photo: string | null;
+  /** 评价的是哪一餐（记录 id）。null = 按天的旧评价或「催记录」提醒。 */
+  entryId: string | null;
 }
+
+/** 「催 TA 记录」发出去的那句话；按天的提醒靠它和旧评价区分。 */
+export const NUDGE_TEXT = "今天吃了什么？记得来记录一下哦！";
 
 interface CommentRow {
   id: string;
@@ -446,6 +451,7 @@ interface CommentRow {
   created_at: string;
   parent_id?: string | null;
   photo?: string | null;
+  entry_id?: string | null;
 }
 
 function toComments(rows: CommentRow[]): PublicComment[] {
@@ -459,11 +465,12 @@ function toComments(rows: CommentRow[]): PublicComment[] {
     createdAt: r.created_at,
     parentId: r.parent_id ?? null,
     photo: r.photo ?? null,
+    entryId: r.entry_id ?? null,
   }));
 }
 
 const COMMENT_SELECT =
-  "id,target_uid,author_uid,author_name,date_key,body,created_at,parent_id,photo";
+  "id,target_uid,author_uid,author_name,date_key,body,created_at,parent_id,photo,entry_id";
 
 /** 修改自己的公开状态（可顺带把昵称写进公开名单）。 */
 export async function setVisibility(
@@ -534,11 +541,14 @@ export async function listPublicUsers(): Promise<PublicPeer[]> {
   }));
 }
 
+/** 公开页里的一条记录：同步快照里的记录，加上这一餐的评价数（get_public_day 顺带算出来的）。 */
+export type PublicEntry = Snapshot["entries"][number] & { comment_count?: number };
+
 export interface PublicDay {
   uid: string;
   nickname: string;
   avatar: string | null;
-  entries: Snapshot["entries"];
+  entries: PublicEntry[];
 }
 
 /** 看某人某天的饮食记录（数据库只吐条目，教练聊天等隐私不会出库；TA 隐藏时返回 null）。 */
@@ -555,7 +565,7 @@ export async function fetchPublicDay(uid: string, date: string): Promise<PublicD
     uid: string;
     nickname: string | null;
     avatar: string | null;
-    entries: Snapshot["entries"];
+    entries: PublicEntry[];
   } | null;
   if (!body?.uid) return null;
   return {
@@ -566,43 +576,63 @@ export async function fetchPublicDay(uid: string, date: string): Promise<PublicD
   };
 }
 
-/** 某人某天记录下的评价（按时间正序）。 */
-export async function fetchComments(targetUid: string, dateKey?: string): Promise<PublicComment[]> {
+/**
+ * 评价列表（按时间正序，根评价和回复一起返回）。
+ * 给 entryId = 某一餐的评价；不给 = 那一天「按天」的旧评价和催记录提醒。
+ */
+export async function fetchComments(
+  targetUid: string,
+  dateKey?: string,
+  entryId?: string | null,
+): Promise<PublicComment[]> {
   const byDate = dateKey ? `&date_key=eq.${encodeURIComponent(dateKey)}` : "";
+  const byEntry = entryId
+    ? `&entry_id=eq.${encodeURIComponent(entryId)}`
+    : "&entry_id=is.null";
   const res = await authedFetch(
-    `/v1/rdb/rest/diary_comments?target_uid=eq.${encodeURIComponent(targetUid)}${byDate}&select=${COMMENT_SELECT}&order=created_at.asc`,
+    `/v1/rdb/rest/diary_comments?target_uid=eq.${encodeURIComponent(targetUid)}${byDate}${byEntry}&select=${COMMENT_SELECT}&order=created_at.asc`,
   );
   if (!res.ok) throw new Error(`读取评价失败（HTTP ${res.status}）`);
   return toComments(await res.json());
 }
 
-/** 给某人某天的记录写一条评价（可回复某条评论、可带配图）。 */
+/**
+ * 写一条评价：评价某一餐（entryId）或提醒对方记录（不给 entryId）；可回复某条评论、可带配图。
+ * 返回写入的那条（拿不到时返回 null，调用方自己重新拉列表）。
+ */
 export async function addComment(
   targetUid: string,
   dateKey: string,
   body: string,
   authorName: string,
-  opts: { parentId?: string | null; photo?: string | null } = {},
-): Promise<void> {
+  opts: { parentId?: string | null; photo?: string | null; entryId?: string | null } = {},
+): Promise<PublicComment | null> {
   const me = cloudUser();
   if (!me) throw new Error("登录后才能评价");
-  const res = await authedFetch(`/v1/rdb/rest/diary_comments`, {
-    method: "POST",
-    headers: { Prefer: "return=minimal" },
-    body: JSON.stringify({
-      target_uid: targetUid,
-      author_uid: me.uid,
-      author_name: authorName,
-      date_key: dateKey,
-      body,
-      ...(opts.parentId ? { parent_id: opts.parentId } : {}),
-      ...(opts.photo ? { photo: opts.photo } : {}),
-    }),
-  });
+  // return=representation：写入的同时把新评价带回来，省掉再拉一遍列表的那次请求
+  const res = await authedFetch(
+    `/v1/rdb/rest/diary_comments?select=${COMMENT_SELECT}`,
+    {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({
+        target_uid: targetUid,
+        author_uid: me.uid,
+        author_name: authorName,
+        date_key: dateKey,
+        body,
+        ...(opts.entryId ? { entry_id: opts.entryId } : {}),
+        ...(opts.parentId ? { parent_id: opts.parentId } : {}),
+        ...(opts.photo ? { photo: opts.photo } : {}),
+      }),
+    },
+  );
   if (!res.ok) {
     if (res.status === 403) throw new Error("对方已隐藏记录，不能评价。");
     throw new Error(`评价失败（HTTP ${res.status}）`);
   }
+  const rows = (await res.json().catch(() => null)) as CommentRow[] | null;
+  return toComments(rows ?? []).find((c) => c.body === body) ?? null;
 }
 
 /** 收到的评价（别人评我的，最新在前）。 */
@@ -660,6 +690,8 @@ export interface FeedItem {
   notes: string;
   itemNames: string[];
   dateKey: string;
+  /** 这一餐的评价数（根评价 + 回复）。 */
+  commentCount: number;
 }
 
 export interface LeaderRow {
@@ -691,7 +723,7 @@ export async function getWeekLeaderboard(weekStart: string): Promise<LeaderRow[]
   }));
 }
 
-/** 公开用户最近 N 天的记录（新→旧，最多 60 条）；可按人（uid）和/或精确日期过滤，选日期可查任意历史。 */
+/** 公开用户最近 N 天的记录（新→旧，最多 24 条，每条带评价数）；可按人（uid）和/或精确日期过滤，选日期可查任意历史。 */
 export async function getPublicFeed(
   days = 30,
   uid?: string,
@@ -722,5 +754,6 @@ export async function getPublicFeed(
       ? (r.items as Array<{ name?: string }>).map((i) => i?.name ?? "").filter(Boolean)
       : [],
     dateKey: (r.date_key as string) ?? "",
+    commentCount: Number(r.comment_count ?? 0),
   }));
 }

@@ -158,6 +158,34 @@ const feedCache = new Map<string, { items: tcb.FeedItem[]; at: number }>();
 const peopleCache: { list: tcb.PublicPeer[] | null; at: number } = { list: null, at: 0 };
 const boardCache = new Map<string, { rows: tcb.LeaderRow[]; at: number }>();
 
+/** 正在显示的动态页：缓存里的评价数变了时让它们重画一遍。 */
+const feedViews = new Set<() => void>();
+/** 正在显示的动态页的「静默重拉」：缓存作废时顺手刷新，不用等下次进页面。 */
+let feedReload: (() => void) | null = null;
+
+/** 详情页写了一条评价：缓存里那一餐的评价数立刻 +1，回到动态不用手动刷新，也不多发请求。 */
+const COMMENT_ADDED = "diary-comment-added";
+function onCommentAdded(e: Event) {
+  const entryId = (e as CustomEvent<{ entryId?: string | null }>).detail?.entryId;
+  if (!entryId) return;
+  for (const cached of feedCache.values())
+    for (const item of cached.items) if (item.entryId === entryId) item.commentCount += 1;
+  for (const update of feedViews) update();
+}
+// 只挂一个：开发时热更新会重复执行模块，先把上一个模块实例挂的处理函数摘掉，再挂新的
+// （否则页面会留着旧实例的处理函数，操作的是旧实例的缓存，数字就不变）
+const hookKey = "__diaryFeedCommentHook";
+const hookHost = window as unknown as { [hookKey]?: (e: Event) => void };
+if (hookHost[hookKey]) window.removeEventListener(COMMENT_ADDED, hookHost[hookKey]);
+hookHost[hookKey] = onCommentAdded;
+window.addEventListener(COMMENT_ADDED, onCommentAdded);
+
+/** 让记录流缓存作废（下次进动态重新拉；正开着就静默刷新）：别人评价了我的记录时用，免得显示旧的评价数。 */
+export function invalidateFeedCache() {
+  feedCache.clear();
+  feedReload?.();
+}
+
 export function Feed() {
   const { cloud } = useApp();
   const uid = cloud.user?.uid;
@@ -255,6 +283,26 @@ export function Feed() {
     const cached = feedCache.get(cacheKey);
     if (cached) setData({ key: cacheKey, items: cached.items });
   }, [cacheKey]);
+
+  // 写了一条评价：缓存里的数字已经改好，这里只让屏幕重画
+  useEffect(() => {
+    const update = () => setData((prev) => (prev ? { ...prev, items: [...prev.items] } : prev));
+    feedViews.add(update);
+    return () => {
+      feedViews.delete(update);
+    };
+  }, []);
+
+  // 正开着动态时缓存被作废（别人评价了我的记录）：就地静默刷新。
+  // 经 ref 调用：换筛选条件后重拉用的总是最新的条件
+  const quietReload = useRef<() => void>(() => {});
+  quietReload.current = () => void load(true);
+  useEffect(() => {
+    feedReload = () => quietReload.current();
+    return () => {
+      feedReload = null;
+    };
+  }, []);
 
   useEffect(() => {
     if (!uid) return;
@@ -581,7 +629,13 @@ export function Feed() {
                     </div>
                   );
                 })()}
-                <div className="text-right text-xs text-stone-400">详情与评价 →</div>
+                <div className="flex items-center justify-between gap-2 text-xs text-stone-400">
+                  {/* 这一餐已有几条评价（根评价 + 回复） */}
+                  <span className={f.commentCount > 0 ? "text-brand-700 dark:text-brand-300" : ""}>
+                    {f.commentCount > 0 ? `${f.commentCount} 条评价` : ""}
+                  </span>
+                  <span>详情与评价 →</span>
+                </div>
               </button>
             </li>
           ))}

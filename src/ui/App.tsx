@@ -1,5 +1,5 @@
 /** The shell: header, navigation (a bottom bar on phones), and the current view. */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { modelLabel } from "../ai/settings";
 import { getStoredAvatar, onAvatarChange } from "../cloud/avatar";
 import * as tcb from "../cloud/tcb";
@@ -7,7 +7,7 @@ import { Coach } from "./Coach";
 import { Day } from "./Day";
 import { Edit } from "./Edit";
 import { EntryDetail } from "./EntryDetail";
-import { Feed } from "./Feed";
+import { Feed, invalidateFeedCache } from "./Feed";
 import { Goals } from "./Goals";
 import { Button, Icon, type IconName, Notice, Spinner } from "./kit";
 import { Log } from "./Log";
@@ -141,6 +141,8 @@ export function App() {
   const [unread, setUnread] = useState(0);
   const [loginOpen, setLoginOpen] = useState(false);
   const cloudUid = cloud.user?.uid;
+  /** 上一次查到的未读评价数：变了说明别人评价了我的记录。 */
+  const lastUnread = useRef<number | null>(null);
 
   // 群友页等处点「去登录」：直接弹全屏登录页
   useEffect(() => {
@@ -162,11 +164,21 @@ export function App() {
     const load = () =>
       tcb
         .unreadFeedbackCount(cloudUid)
-        .then((n) => alive && setUnread(n))
+        .then((n) => {
+          if (!alive) return;
+          // 未读数变了（别人评价了我的记录，或撤回了一条）：让动态里的评价数也跟着更新
+          if (lastUnread.current !== null && n !== lastUnread.current) invalidateFeedCache();
+          lastUnread.current = n;
+          setUnread(n);
+        })
         .catch(() => {});
     load();
     const timer = setInterval(load, 60_000);
-    const onSeen = () => setUnread(0);
+    const onSeen = () => {
+      // 是自己看过了，不算新评价，不必刷新动态
+      lastUnread.current = 0;
+      setUnread(0);
+    };
     window.addEventListener("diary-feedback-seen", onSeen);
     return () => {
       alive = false;
