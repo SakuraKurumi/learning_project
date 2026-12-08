@@ -86,7 +86,9 @@ export function SportDetail({ uid, date, id }: { uid: string; date: string; id: 
   if (!c) {
     return (
       <div className="card mt-2 grid gap-3 text-center">
-        <p className="text-sm text-stone-500 dark:text-stone-400">这条打卡不存在，或者已经被删除了。</p>
+        <p className="text-sm text-stone-500 dark:text-stone-400">
+          这条打卡不存在，或者已经被删除了。
+        </p>
         <div className="flex justify-center">
           <Button variant="secondary" onClick={back}>
             返回
@@ -98,7 +100,7 @@ export function SportDetail({ uid, date, id }: { uid: string; date: string; id: 
 
   const s = sportOf(c.sport);
   const backfilled = isBackfilled(c);
-  const name = self ? "我" : (current.author?.nickname || "群友");
+  const name = self ? "我" : current.author?.nickname || "群友";
 
   return (
     <>
@@ -115,7 +117,11 @@ export function SportDetail({ uid, date, id }: { uid: string; date: string; id: 
         >
           <Icon name="left" />
         </a>
-        {self ? <Avatar src={getStoredAvatar()} name="我" /> : <Avatar src={current.author?.avatar ?? null} name={name} />}
+        {self ? (
+          <Avatar src={getStoredAvatar()} name="我" />
+        ) : (
+          <Avatar src={current.author?.avatar ?? null} name={name} />
+        )}
         <div className="min-w-0">
           <h1 className="truncate text-lg font-bold tracking-tight">
             {name} · {s.name}
@@ -139,7 +145,11 @@ export function SportDetail({ uid, date, id }: { uid: string; date: string; id: 
               if (photo) lb.open(photo);
             }}
           >
-            <img src={c.photo} alt="运动照片" className="w-full cursor-zoom-in rounded-xl object-cover" />
+            <img
+              src={c.photo}
+              alt="运动照片"
+              className="w-full cursor-zoom-in rounded-xl object-cover"
+            />
           </button>
         ) : null}
         {c.note ? (

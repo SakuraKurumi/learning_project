@@ -292,7 +292,10 @@ export function App() {
         className="fixed inset-x-0 bottom-0 z-20 border-t border-stone-200 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden dark:border-stone-800 dark:bg-stone-950/95"
         aria-label="Main"
       >
-        <div className="grid" style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}>
+        <div
+          className="grid"
+          style={{ gridTemplateColumns: `repeat(${nav.length}, minmax(0, 1fr))` }}
+        >
           {nav.map((n) => {
             const active = n.match.includes(route.name);
             const log = n.route.name === "log";
@@ -320,9 +323,7 @@ export function App() {
         </div>
       </nav>
 
-      {profileOpen ? (
-        <ProfileModal open onClose={() => setProfileOpen(false)} />
-      ) : null}
+      {profileOpen ? <ProfileModal open onClose={() => setProfileOpen(false)} /> : null}
       {/* 运动打卡面板：从今天页或运动页的按钮打开 */}
       <SportSheetHost />
       {loginOpen && !cloud.user ? (

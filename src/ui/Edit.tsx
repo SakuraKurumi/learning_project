@@ -116,9 +116,7 @@ export function Edit({ id }: { id: string }) {
         {
           previous: toAnswer(draft),
           correction,
-          ...(main
-            ? { image: main, ...(imgs.length > 1 ? { images: imgs.slice(1) } : {}) }
-            : {}),
+          ...(main ? { image: main, ...(imgs.length > 1 ? { images: imgs.slice(1) } : {}) } : {}),
         },
       );
       setDraft({

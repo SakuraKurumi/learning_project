@@ -107,10 +107,19 @@ export function Goals() {
     bmi < 18.5
       ? { label: "偏瘦", cls: "bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-400" }
       : bmi < 24
-        ? { label: "正常", cls: "bg-green-50 text-green-700 dark:bg-green-950/60 dark:text-green-400" }
+        ? {
+            label: "正常",
+            cls: "bg-green-50 text-green-700 dark:bg-green-950/60 dark:text-green-400",
+          }
         : bmi < 28
-          ? { label: "超重", cls: "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400" }
-          : { label: "肥胖", cls: "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400" };
+          ? {
+              label: "超重",
+              cls: "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-400",
+            }
+          : {
+              label: "肥胖",
+              cls: "bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-400",
+            };
   const macroKcal = Math.round(kcalFromMacros(goals));
   const dirty =
     JSON.stringify(profile) !== JSON.stringify(saved) ||
@@ -120,7 +129,8 @@ export function Goals() {
   const paceRate = PACE_KG_WEEK[profile.objective][profile.pace];
   const paceDelta = objectiveKcalDelta(profile);
   const unclampedKcal = Math.round(maintenanceKcal(profile) + paceDelta);
-  const clampedByFloor = profile.objective !== "maintain" && Math.abs(baseline.kcal - unclampedKcal) > 5;
+  const clampedByFloor =
+    profile.objective !== "maintain" && Math.abs(baseline.kcal - unclampedKcal) > 5;
   const hasTarget = profile.objective !== "maintain" && profile.targetWeightKg > 0;
   const targetDiff = hasTarget ? profile.weightKg - profile.targetWeightKg : 0;
   const weeksToTarget =
@@ -203,7 +213,8 @@ export function Goals() {
             </div>
           </label>
           <NumberField
-            label="年龄" placeholder="30"
+            label="年龄"
+            placeholder="30"
             unit="岁"
             value={profile.age}
             min={14}
@@ -211,45 +222,49 @@ export function Goals() {
             onChange={(n) => set("age", n)}
           />
           <NumberField
-            label="身高" placeholder="170"
+            label="身高"
+            placeholder="170"
             unit="cm"
             value={profile.heightCm}
             min={100}
             max={250}
             onChange={(n) => set("heightCm", n)}
           />
-            <NumberField
-              label="体重" placeholder="65"
-              unit="kg"
-              value={profile.weightKg}
-              min={30}
-              max={350}
-              onChange={(n) => set("weightKg", n)}
-            />
+          <NumberField
+            label="体重"
+            placeholder="65"
+            unit="kg"
+            value={profile.weightKg}
+            min={30}
+            max={350}
+            onChange={(n) => set("weightKg", n)}
+          />
+        </div>
+        <div className="border-t border-stone-100 pt-3.5 dark:border-stone-800">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+            <span className="text-xs text-stone-400">BMI</span>
+            <span className="num text-2xl leading-none font-bold tracking-tight text-rose-500">
+              {bmi.toFixed(1)}
+            </span>
+            <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${bmiCat.cls}`}>
+              {bmiCat.label}
+            </span>
           </div>
-          <div className="border-t border-stone-100 pt-3.5 dark:border-stone-800">
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
-              <span className="text-xs text-stone-400">BMI</span>
-              <span className="num text-2xl leading-none font-bold tracking-tight text-rose-500">
-                {bmi.toFixed(1)}
-              </span>
-              <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${bmiCat.cls}`}>
-                {bmiCat.label}
-              </span>
-            </div>
-            <p className="mt-2 text-[11px] text-stone-400">
-              中国成人标准：18.5~23.9 为正常
+          <p className="mt-2 text-[11px] text-stone-400">中国成人标准：18.5~23.9 为正常</p>
+          {hasTarget ? (
+            <p className="mt-1.5 text-[11px] text-stone-400">
+              目标{" "}
+              <span className="num font-medium text-stone-600 dark:text-stone-300">
+                {profile.targetWeightKg}
+              </span>{" "}
+              kg
+              {Math.abs(targetDiff) >= 0.1
+                ? ` · 距目标还差 ${Math.abs(targetDiff).toFixed(1)} kg`
+                : " · 已达到目标体重"}
+              {etaText ? ` · 预计 ${etaText} 达成` : ""}
             </p>
-            {hasTarget ? (
-              <p className="mt-1.5 text-[11px] text-stone-400">
-                目标 <span className="num font-medium text-stone-600 dark:text-stone-300">{profile.targetWeightKg}</span> kg
-                {Math.abs(targetDiff) >= 0.1
-                  ? ` · 距目标还差 ${Math.abs(targetDiff).toFixed(1)} kg`
-                  : " · 已达到目标体重"}
-                {etaText ? ` · 预计 ${etaText} 达成` : ""}
-              </p>
-            ) : null}
-          </div>
+          ) : null}
+        </div>
         <div>
           <span className="label">日常活动量</span>
           <div className="flex flex-wrap gap-2">
@@ -286,7 +301,8 @@ export function Goals() {
           {profile.objective !== "maintain" ? (
             <div className="mt-3 grid gap-3 rounded-xl border border-stone-100 bg-stone-50/60 p-3 dark:border-white/10 dark:bg-white/5">
               <NumberField
-                label="目标体重" placeholder="55"
+                label="目标体重"
+                placeholder="55"
                 unit="kg"
                 value={profile.targetWeightKg}
                 min={30}
@@ -324,7 +340,8 @@ export function Goals() {
               ) : null}
               {targetBmi > 0 && targetBmi < 18.5 ? (
                 <Notice tone="warn">
-                  目标体重对应 BMI {targetBmi.toFixed(1)}，低于 18.5 的健康下限，建议咨询医生或调整目标。
+                  目标体重对应 BMI {targetBmi.toFixed(1)}，低于 18.5
+                  的健康下限，建议咨询医生或调整目标。
                 </Notice>
               ) : null}
             </div>
@@ -369,8 +386,10 @@ export function Goals() {
         currentKg={profile.weightKg}
         targetKg={profile.targetWeightKg}
         onRecord={(date, kg) => {
-          const log = [...(profile.weightLog ?? []).filter((w) => w.date !== date), { date, kg }]
-            .sort((a, b) => a.date.localeCompare(b.date));
+          const log = [
+            ...(profile.weightLog ?? []).filter((w) => w.date !== date),
+            { date, kg },
+          ].sort((a, b) => a.date.localeCompare(b.date));
           // 当前体重 = 按日期最新的一条（补记旧日期不会拉低/抬高当前体重）
           const latestKg = log[log.length - 1]?.kg ?? profile.weightKg;
           const updated = { ...profile, weightKg: latestKg, weightLog: log };
@@ -387,25 +406,29 @@ export function Goals() {
         {applied ? <Notice>{applied}</Notice> : null}
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           <NumberField
-            label="热量" placeholder="2000"
+            label="热量"
+            placeholder="2000"
             unit="千卡"
             value={goals.kcal}
             onChange={(n) => setGoals({ ...goals, kcal: n })}
           />
           <NumberField
-            label="蛋白质" placeholder="110"
+            label="蛋白质"
+            placeholder="110"
             unit="g"
             value={goals.protein}
             onChange={(n) => setGoals({ ...goals, protein: n })}
           />
           <NumberField
-            label="碳水化合物" placeholder="250"
+            label="碳水化合物"
+            placeholder="250"
             unit="g"
             value={goals.carbs}
             onChange={(n) => setGoals({ ...goals, carbs: n })}
           />
           <NumberField
-            label="脂肪" placeholder="70"
+            label="脂肪"
+            placeholder="70"
             unit="g"
             value={goals.fat}
             onChange={(n) => setGoals({ ...goals, fat: n })}
@@ -413,7 +436,8 @@ export function Goals() {
         </div>
         {Math.abs(macroKcal - goals.kcal) > goals.kcal * 0.08 ? (
           <Notice tone="warn">
-            三大营养素折算总热量约为 <span className="num">{macroKcal}</span> 千卡，与目标热量 {goals.kcal} 千卡有偏差。
+            三大营养素折算总热量约为 <span className="num">{macroKcal}</span> 千卡，与目标热量{" "}
+            {goals.kcal} 千卡有偏差。
           </Notice>
         ) : null}
         {goals.rationale ? <Notice>{goals.rationale}</Notice> : null}
@@ -492,7 +516,9 @@ function WeightCheckIn({
           setPending(0);
         }}
       >
-        {date === today ? "记录今日体重" : `补记 ${Number(date.slice(5, 7))}月${Number(date.slice(8, 10))}日 体重`}
+        {date === today
+          ? "记录今日体重"
+          : `补记 ${Number(date.slice(5, 7))}月${Number(date.slice(8, 10))}日 体重`}
       </Button>
       <WeightChart log={ascending} target={targetKg} />
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
@@ -560,12 +586,7 @@ function WeightChart({ log, target }: { log: WeightEntry[]; target: number }) {
             className="stroke-stone-300/60 dark:stroke-stone-600/40"
             strokeWidth="1"
           />
-          <text
-            x={L - 7}
-            y={y(kg) + 4.5}
-            textAnchor="end"
-            className="fill-stone-400 text-[12px]"
-          >
+          <text x={L - 7} y={y(kg) + 4.5} textAnchor="end" className="fill-stone-400 text-[12px]">
             {ticks[i]}
           </text>
         </g>

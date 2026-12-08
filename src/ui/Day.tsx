@@ -174,9 +174,7 @@ export function Day({ date }: { date?: string | undefined }) {
                   ? "今天还没有饮食记录。"
                   : "这一天没有饮食记录。"}
             </p>
-            <p className="mt-1">
-              打字、拍照或语音都可以，例如：“一碗番茄炒蛋盖饭配一杯无糖美式”。
-            </p>
+            <p className="mt-1">打字、拍照或语音都可以，例如：“一碗番茄炒蛋盖饭配一杯无糖美式”。</p>
           </div>
         ) : (
           MEAL_TYPES.map((type) => {

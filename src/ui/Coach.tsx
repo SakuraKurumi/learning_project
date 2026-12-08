@@ -252,9 +252,7 @@ export function Coach({ ask }: { ask?: string | undefined }) {
       <PageTitle
         title="AI 教练"
         subtitle={
-          searches
-            ? "了解你的目标和本周饮食记录，并支持联网搜索。"
-            : "了解你的目标和本周饮食记录。"
+          searches ? "了解你的目标和本周饮食记录，并支持联网搜索。" : "了解你的目标和本周饮食记录。"
         }
       >
         {messages.length === 0 ? null : confirmClear ? (

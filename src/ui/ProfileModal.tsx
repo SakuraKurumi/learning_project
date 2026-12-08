@@ -280,10 +280,7 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
   if (!open) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-6"
-      onClick={onClose}
-    >
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-6" onClick={onClose}>
       <div
         className="card grid max-h-[calc(100dvh-3rem)] w-full max-w-sm gap-3 overflow-y-auto p-5"
         onClick={(e) => e.stopPropagation()}
@@ -469,7 +466,9 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
             <div className="grid gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <Button variant="secondary" busy={pwdBusy} onClick={() => void sendCode()}>
-                  {pwdMsg?.tone === "info" && pwdMsg.text.includes("已发送") ? "重新发送验证码" : "发送验证码"}
+                  {pwdMsg?.tone === "info" && pwdMsg.text.includes("已发送")
+                    ? "重新发送验证码"
+                    : "发送验证码"}
                 </Button>
                 <span className="text-xs text-stone-400">验证码将发送到账号绑定的邮箱</span>
               </div>

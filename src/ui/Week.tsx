@@ -137,11 +137,7 @@ export function Week({ date }: { date?: string | undefined }) {
           accent="orange"
           value={week.logged ? `${Math.round(week.average.kcal)}` : "–"}
           unit="千卡"
-          note={
-            week.logged
-              ? `较目标 ${diff > 0 ? "+" : ""}${diff} 千卡`
-              : "本周还没有记录"
-          }
+          note={week.logged ? `较目标 ${diff > 0 ? "+" : ""}${diff} 千卡` : "本周还没有记录"}
         />
         <StatCard
           icon="target"
@@ -184,9 +180,15 @@ export function Week({ date }: { date?: string | undefined }) {
             {/* 目标线：无背景，数字红色重点 */}
             <div className="absolute inset-x-0 z-10" style={{ bottom: `${pct(goals.kcal)}%` }}>
               <div className="absolute right-0 bottom-1.5 flex items-end gap-1">
-                <span className="text-[10px] leading-tight text-stone-500 dark:text-stone-400">目标</span>
-                <span className="num text-lg leading-none font-bold text-rose-500">{goals.kcal}</span>
-                <span className="text-[10px] leading-tight text-stone-500 dark:text-stone-400">千卡</span>
+                <span className="text-[10px] leading-tight text-stone-500 dark:text-stone-400">
+                  目标
+                </span>
+                <span className="num text-lg leading-none font-bold text-rose-500">
+                  {goals.kcal}
+                </span>
+                <span className="text-[10px] leading-tight text-stone-500 dark:text-stone-400">
+                  千卡
+                </span>
               </div>
               <div className="border-t-2 border-dashed border-brand-500 dark:border-brand-400" />
             </div>
@@ -252,10 +254,7 @@ export function Week({ date }: { date?: string | undefined }) {
         <ul className="divide-y divide-stone-100 dark:divide-stone-800">
           {week.days.map((d) =>
             d.date > today ? (
-              <li
-                key={d.date}
-                className="flex items-center justify-between gap-3 py-3 opacity-50"
-              >
+              <li key={d.date} className="flex items-center justify-between gap-3 py-3 opacity-50">
                 <div>
                   <div className="font-medium">{formatDay(d.date)}</div>
                   <span className="text-xs text-stone-400">未到这天</span>

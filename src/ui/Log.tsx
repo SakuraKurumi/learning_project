@@ -219,10 +219,7 @@ export function Log({ date }: { date?: string | undefined }) {
   }
 
   /** 最近 3 条记录（从新到旧），供「再记一次」。 */
-  const recent = useMemo(
-    () => [...entries].sort((a, b) => b.time - a.time).slice(0, 3),
-    [entries],
-  );
+  const recent = useMemo(() => [...entries].sort((a, b) => b.time - a.time).slice(0, 3), [entries]);
 
   /** 移除主图：有附加图时第一张自动升为主图，否则回到空的拍照/相册状态。 */
   function removeMain() {
@@ -336,7 +333,9 @@ export function Log({ date }: { date?: string | undefined }) {
         <div className="card grid gap-3">
           <p className="font-medium">请先连接 AI 模型。</p>
           <p className="text-sm text-stone-600 dark:text-stone-300">
-            热量估算由 AI 模型完成：默认用群主配置好的豆包（经云端代理，Key 不在本机）；也可以在设置里换成自己的模型（OpenAI 兼容接口），Key 会加密保存在当前浏览器中。
+            热量估算由 AI 模型完成：默认用群主配置好的豆包（经云端代理，Key
+            不在本机）；也可以在设置里换成自己的模型（OpenAI 兼容接口），Key
+            会加密保存在当前浏览器中。
           </p>
           <div>
             <Button onClick={() => go({ name: "settings" })} icon="gear">
@@ -469,10 +468,7 @@ export function Log({ date }: { date?: string | undefined }) {
                   </button>
                 ))}
               </div>
-              <MealTypePicker
-                value={mealType}
-                onChange={(v) => setLog({ mealType: v })}
-              />
+              <MealTypePicker value={mealType} onChange={(v) => setLog({ mealType: v })} />
               <Button type="submit" icon="spark" busy={!!busy} disabled={!text.trim()}>
                 {busy ?? "开始估算"}
               </Button>
@@ -505,7 +501,11 @@ export function Log({ date }: { date?: string | undefined }) {
                       className="block w-full overflow-hidden rounded-xl"
                       aria-label="更换照片"
                     >
-                      <img src={photo.url} alt="你的餐食" className="max-h-72 w-full object-cover" />
+                      <img
+                        src={photo.url}
+                        alt="你的餐食"
+                        className="max-h-72 w-full object-cover"
+                      />
                     </button>
                     <button
                       type="button"
@@ -548,7 +548,8 @@ export function Log({ date }: { date?: string | undefined }) {
                     </button>
                   ) : null}
                   <p className="text-[11px] leading-relaxed text-stone-400">
-                    所有照片都会交给 AI 识别，热量按合计估算；一桌菜拍不下就多拍几张（最多共 9 张，点图上的 × 可移除）。
+                    所有照片都会交给 AI 识别，热量按合计估算；一桌菜拍不下就多拍几张（最多共 9
+                    张，点图上的 × 可移除）。
                   </p>
                 </>
               ) : (
@@ -581,10 +582,7 @@ export function Log({ date }: { date?: string | undefined }) {
                 value={text}
                 onChange={(e) => setLog({ text: e.target.value })}
               />
-              <MealTypePicker
-                value={mealType}
-                onChange={(v) => setLog({ mealType: v })}
-              />
+              <MealTypePicker value={mealType} onChange={(v) => setLog({ mealType: v })} />
               <Button
                 icon="spark"
                 busy={!!busy}
@@ -635,10 +633,7 @@ export function Log({ date }: { date?: string | undefined }) {
               <p className="text-center text-xs text-stone-400">
                 {voiceLabel(voiceRoute(settings))}
               </p>
-              <MealTypePicker
-                value={mealType}
-                onChange={(v) => setLog({ mealType: v })}
-              />
+              <MealTypePicker value={mealType} onChange={(v) => setLog({ mealType: v })} />
             </div>
           ) : null}
         </div>

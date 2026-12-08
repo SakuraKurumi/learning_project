@@ -371,9 +371,7 @@ function DataBackup() {
 
   async function exportCsv() {
     const head = "日期,时间,餐别,菜名,热量(千卡),蛋白质(g),碳水(g),脂肪(g),备注";
-    const csv =
-      "\uFEFF" +
-      [head, ...tableRows().map((r) => r.map(csvCell).join(","))].join("\r\n");
+    const csv = "\uFEFF" + [head, ...tableRows().map((r) => r.map(csvCell).join(","))].join("\r\n");
     await exportOut(
       { text: csv },
       "text/csv;charset=utf-8",
@@ -388,9 +386,29 @@ function DataBackup() {
     setNotice(null);
     try {
       const XLSX = await import("xlsx");
-      const head = ["日期", "时间", "餐别", "菜名", "热量(千卡)", "蛋白质(g)", "碳水(g)", "脂肪(g)", "备注"];
+      const head = [
+        "日期",
+        "时间",
+        "餐别",
+        "菜名",
+        "热量(千卡)",
+        "蛋白质(g)",
+        "碳水(g)",
+        "脂肪(g)",
+        "备注",
+      ];
       const sheet = XLSX.utils.aoa_to_sheet([head, ...tableRows()]);
-      sheet["!cols"] = [{ wch: 12 }, { wch: 9 }, { wch: 10 }, { wch: 24 }, { wch: 11 }, { wch: 9 }, { wch: 9 }, { wch: 9 }, { wch: 28 }];
+      sheet["!cols"] = [
+        { wch: 12 },
+        { wch: 9 },
+        { wch: 10 },
+        { wch: 24 },
+        { wch: 11 },
+        { wch: 9 },
+        { wch: 9 },
+        { wch: 9 },
+        { wch: 28 },
+      ];
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, sheet, "饮食记录");
       const base64 = XLSX.write(wb, { bookType: "xlsx", type: "base64" });
@@ -438,7 +456,10 @@ function DataBackup() {
         snack: "加餐/零食",
       };
       const esc = (s: string) =>
-        s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
+        s.replace(
+          /[&<>"]/g,
+          (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!,
+        );
       const sorted = [...snap.entries].sort(
         (a, b) => b.date.localeCompare(a.date) || b.time - a.time,
       );
@@ -565,7 +586,8 @@ ${cards || '<div class="empty">还没有记录</div>'}
         />
       </div>
       <p className="text-xs text-stone-500 dark:text-stone-400">
-        图文报表=手机直接看记录和照片；Excel/CSV=纯数据表格（不含照片）；JSON 备份=换手机完整恢复（含照片）。
+        图文报表=手机直接看记录和照片；Excel/CSV=纯数据表格（不含照片）；JSON
+        备份=换手机完整恢复（含照片）。
       </p>
       {confirmReset ? (
         <div className="flex flex-wrap gap-2">
@@ -586,7 +608,9 @@ ${cards || '<div class="empty">还没有记录</div>'}
           </Button>
         </div>
       )}
-      {notice ? <Notice tone={notice.startsWith("恢复失败") ? "error" : "info"}>{notice}</Notice> : null}
+      {notice ? (
+        <Notice tone={notice.startsWith("恢复失败") ? "error" : "info"}>{notice}</Notice>
+      ) : null}
     </section>
   );
 }
@@ -605,18 +629,17 @@ function CloudAccount() {
       {cloud.user ? (
         <>
           <p className="text-sm text-stone-600 dark:text-stone-300">
-            已登录 <strong>{cloud.user.username}</strong>，数据自动保存到云端；换手机或清缓存后，用同一账号登录即可恢复。
-            {cloud.lastSync ? `上次同步：${new Date(cloud.lastSync).toLocaleString("zh-CN")}。` : ""}
+            已登录 <strong>{cloud.user.username}</strong>
+            ，数据自动保存到云端；换手机或清缓存后，用同一账号登录即可恢复。
+            {cloud.lastSync
+              ? `上次同步：${new Date(cloud.lastSync).toLocaleString("zh-CN")}。`
+              : ""}
           </p>
           <p className="text-xs text-stone-400">
             改昵称点首页头像即可；修改密码需要绑定手机或邮箱，暂时请联系群主在后台重置。
           </p>
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="secondary"
-              busy={cloud.syncing}
-              onClick={() => void cloudSyncNow()}
-            >
+            <Button variant="secondary" busy={cloud.syncing} onClick={() => void cloudSyncNow()}>
               立即同步
             </Button>
             <Button variant="ghost" disabled={cloud.syncing} onClick={() => void cloudSignOut()}>
