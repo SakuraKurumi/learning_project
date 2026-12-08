@@ -483,6 +483,8 @@ export interface PublicPeer {
   nickname: string;
   avatar: string | null;
   updatedAt: string;
+  /** 被群主隐藏的账号：普通人看不见，群主可见并可恢复。 */
+  hidden: boolean;
 }
 
 export interface PublicComment {
@@ -589,13 +591,27 @@ export async function listPublicUsers(): Promise<PublicPeer[]> {
     nickname: string | null;
     avatar: string | null;
     updated_at: string;
+    hidden: boolean | null;
   }>;
   return (rows ?? []).map((r) => ({
     uid: r.uid,
     nickname: r.nickname ?? "",
     avatar: r.avatar ?? null,
     updatedAt: r.updated_at,
+    hidden: !!r.hidden,
   }));
+}
+
+/** 群主隐藏/恢复一位群友（数据库函数里校验只有 uid=user01 能调用；隐藏可逆，数据不删）。 */
+export async function setPeerHidden(uid: string, hidden: boolean): Promise<void> {
+  const res = await authedFetch(`/v1/rdb/rest/rpc/set_peer_hidden`, {
+    method: "POST",
+    body: JSON.stringify({ p_uid: uid, p_hidden: hidden }),
+  });
+  if (!res.ok) {
+    const detail = (await res.json().catch(() => null)) as { message?: string } | null;
+    throw new Error(detail?.message || `操作失败（HTTP ${res.status}）`);
+  }
 }
 
 /** 公开页里的一条记录：同步快照里的记录，加上这一餐的评价数（get_public_day 顺带算出来的）。 */

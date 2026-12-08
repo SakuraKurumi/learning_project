@@ -24,7 +24,9 @@ import { Lightbox, useLightbox } from "./Lightbox";
 import { ConfirmDialog } from "./Confirm";
 import { Button, Icon, MacroLine, Notice, Spinner } from "./kit";
 import { DateNav } from "./DateNav";
+import { invalidateFeedCache } from "./Feed";
 import { href, go } from "./router";
+import { isOwner, OwnerBadge } from "./OwnerBadge";
 import { SPORT_CHECKIN_ADDED, SPORT_CHECKIN_REMOVED, SPORT_CHECKIN_UPDATED } from "./SportSheet";
 import { SportBadge, sportOf } from "./sports";
 import { useApp } from "./state";
@@ -220,12 +222,16 @@ function PeerHome() {
   );
 }
 
-/** 公开了饮食记录的群友卡片列表（自己排最前并标「我」）。 */
+/** 公开了饮食记录的群友卡片列表（自己排最前并标「我」）。群主额外能隐藏/恢复任意群友。 */
 function PeerList() {
   const { cloud } = useApp();
   const [peers, setPeers] = useState<tcb.PublicPeer[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busyUid, setBusyUid] = useState<string | null>(null);
+  /** 群主点了「隐藏」、正在等确认的那一位 */
+  const [askHide, setAskHide] = useState<tcb.PublicPeer | null>(null);
   const myUid = cloud.user?.uid;
+  const amOwner = isOwner(myUid);
   useEffect(() => {
     let alive = true;
     tcb
@@ -237,6 +243,24 @@ function PeerList() {
     };
   }, []);
 
+  /** 群主隐藏/恢复：改云端标志，就地更新名单，并让动态缓存作废（被隐藏的人从动态里消失）。 */
+  async function toggleHidden(p: tcb.PublicPeer) {
+    if (busyUid) return;
+    setBusyUid(p.uid);
+    setError(null);
+    try {
+      await tcb.setPeerHidden(p.uid, !p.hidden);
+      setPeers((cur) =>
+        (cur ?? []).map((x) => (x.uid === p.uid ? { ...x, hidden: !p.hidden } : x)),
+      );
+      invalidateFeedCache();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "操作失败，请重试。");
+    } finally {
+      setBusyUid(null);
+    }
+  }
+
   if (error) return <Notice tone="error">{error}</Notice>;
   if (!peers)
     return (
@@ -244,7 +268,9 @@ function PeerList() {
         <Spinner className="size-6" />
       </div>
     );
-  if (peers.length === 0)
+  // 普通成员看不见被隐藏的账号；群主看得见（淡显 + 恢复按钮）
+  const visible = peers.filter((p) => (p.hidden ? amOwner : true));
+  if (visible.length === 0)
     return (
       <div className="card text-center text-sm text-stone-500 dark:text-stone-400">
         还没有人公开记录。
@@ -252,21 +278,27 @@ function PeerList() {
     );
 
   const today = dayKey();
-  const self = peers.find((p) => p.uid === myUid);
-  const others = peers.filter((p) => p.uid !== myUid);
+  const self = visible.find((p) => p.uid === myUid);
+  const others = visible.filter((p) => p.uid !== myUid);
   const selfRow = (p: tcb.PublicPeer, isSelf: boolean) => (
     <a
       key={p.uid}
       href={href({ name: "peers", uid: p.uid, date: today })}
-      className="card flex items-center gap-3 p-4 transition hover:border-brand-400"
+      className={`card flex items-center gap-3 p-4 transition hover:border-brand-400 ${p.hidden ? "opacity-50" : ""}`}
     >
       <Avatar src={p.avatar} name={p.nickname} />
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
           <span className="truncate font-semibold">{p.nickname || "群友"}</span>
+          {isOwner(p.uid) ? <OwnerBadge /> : null}
           {isSelf ? (
             <span className="shrink-0 rounded-full bg-brand-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
               我
+            </span>
+          ) : null}
+          {p.hidden ? (
+            <span className="shrink-0 rounded-full bg-stone-200 px-1.5 py-0.5 text-[10px] font-medium text-stone-500 dark:bg-white/10 dark:text-stone-400">
+              已隐藏
             </span>
           ) : null}
         </div>
@@ -274,13 +306,47 @@ function PeerList() {
           最近记录 {fmtTime(p.updatedAt)}
         </div>
       </div>
+      {amOwner && !isSelf ? (
+        <button
+          type="button"
+          disabled={busyUid === p.uid}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            p.hidden ? void toggleHidden(p) : setAskHide(p);
+          }}
+          className={`shrink-0 rounded-lg border px-2 py-1 text-xs font-medium transition ${
+            p.hidden
+              ? "border-brand-400 text-brand-700 hover:bg-brand-50 dark:border-brand-500/60 dark:text-brand-300 dark:hover:bg-brand-900/30"
+              : "border-stone-300 text-stone-500 hover:border-stone-400 dark:border-white/15 dark:text-stone-400"
+          }`}
+        >
+          {busyUid === p.uid ? "…" : p.hidden ? "恢复" : "隐藏"}
+        </button>
+      ) : null}
       <Icon name="right" className="size-4 shrink-0 text-stone-400" />
     </a>
   );
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
-      {self ? selfRow(self, true) : null}
-      {others.map((p) => selfRow(p, false))}
+    <div className="grid gap-3">
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {self ? selfRow(self, true) : null}
+        {others.map((p) => selfRow(p, false))}
+      </div>
+      {askHide ? (
+        <ConfirmDialog
+          title="隐藏这位群友？"
+          message="隐藏后所有人看不见 TA 的名单和动态；数据不删除，随时可以恢复。"
+          subject={askHide.nickname || "群友"}
+          confirmLabel="隐藏"
+          onConfirm={() => {
+            const target = askHide;
+            return toggleHidden(target);
+          }}
+          onClose={() => setAskHide(null)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -612,6 +678,7 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
           <h1 className="truncate text-xl font-bold tracking-tight">
             {self ? "我的记录" : `${name}的记录`}
           </h1>
+          {isOwner(peerUid) ? <OwnerBadge /> : null}
           {self ? (
             <span className="shrink-0 rounded-full bg-brand-600 px-2 py-0.5 text-[10px] font-bold text-white">
               我

@@ -11,6 +11,7 @@ import {
 import { dayKey } from "../data/dates";
 import { Button, Icon, type IconName, PageTitle, Spinner } from "./kit";
 import { CalendarChip } from "./DateNav";
+import { isOwner, OwnerBadge } from "./OwnerBadge";
 import { go } from "./router";
 import { SPORT_CHECKIN_ADDED, SPORT_CHECKIN_REMOVED, SPORT_CHECKIN_UPDATED } from "./SportSheet";
 import { sportOf } from "./sports";
@@ -303,11 +304,12 @@ function DietCard({ f }: { f: tcb.FeedItem }) {
             {(f.nickname || "友").trim().slice(0, 1)}
           </span>
         )}
-        <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <div className="truncate text-sm font-semibold">{f.nickname || "群友"}</div>
-          <div className="text-xs text-stone-500 dark:text-stone-400">
-            {MEAL_LABELS[f.mealType] ?? "加餐"} · {fmtTime(f.time)}
-          </div>
+          {isOwner(f.uid) ? <OwnerBadge /> : null}
+        </div>
+        <div className="text-xs text-stone-500 dark:text-stone-400">
+          {MEAL_LABELS[f.mealType] ?? "加餐"} · {fmtTime(f.time)}
         </div>
       </div>
       <div className="text-sm font-medium">{f.title}</div>
@@ -428,15 +430,16 @@ function SportCard({ f }: { f: SportFeedItem }) {
             {(f.nickname || "友").trim().slice(0, 1)}
           </span>
         )}
-        <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
           <div className="truncate text-sm font-semibold">{f.nickname || "群友"}</div>
-          <div className="flex items-center gap-1 text-xs text-stone-500 dark:text-stone-400">
-            <Icon name={s.icon} className="size-3.5 shrink-0" />
-            <span className="truncate">
-              运动 · {s.name} · {fmtTime(f.time)}
-              {backfilled ? "（补记）" : ""}
-            </span>
-          </div>
+          {isOwner(f.uid) ? <OwnerBadge /> : null}
+        </div>
+        <div className="flex items-center gap-1 text-xs text-stone-500 dark:text-stone-400">
+          <Icon name={s.icon} className="size-3.5 shrink-0" />
+          <span className="truncate">
+            运动 · {s.name} · {fmtTime(f.time)}
+            {backfilled ? "（补记）" : ""}
+          </span>
         </div>
       </div>
       {f.note ? <div className="break-words text-sm font-medium">{f.note}</div> : null}
@@ -992,7 +995,11 @@ export function Feed() {
       {/* 筛选区：第一行 按人（头像下拉）+ 按日期（日历）；第二行 看哪一类 + 本周排行榜和周导航（捆绑成组，窄屏换行也不拆开）。选完带参数精准查询 */}
       <div className="card mb-3 grid gap-2 p-3">
         <div className="flex flex-wrap items-center gap-2">
-          <PersonPicker people={people ?? []} value={filterUid} onChange={setFilterUid} />
+          <PersonPicker
+            people={(people ?? []).filter((p) => !p.hidden)}
+            value={filterUid}
+            onChange={setFilterUid}
+          />
           <CalendarChip
             month={(filterDate ?? today).slice(0, 7)}
             dietMarks={dietMarks}
