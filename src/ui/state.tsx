@@ -67,6 +67,14 @@ interface AppState {
   saveProfile(profile: Profile, goals: Goals): Promise<void>;
   resetAll(): Promise<void>;
   cloudSignIn(username: string, password: string): Promise<boolean>;
+  /** 自助注册：邮箱验证码 + 用户名 + 密码，成功即登录（和登录走同一套启动流程）。 */
+  cloudSignUp(input: {
+    email: string;
+    verificationId: string;
+    code: string;
+    username: string;
+    password: string;
+  }): Promise<boolean>;
   cloudSignOut(): Promise<void>;
   cloudSyncNow(): Promise<boolean>;
   /** 跳过登录：进入仅本地记录模式（不上云，之后登录会自动合并上传）。 */
@@ -178,6 +186,51 @@ export function AppProvider({ children }: { children: ReactNode }) {
           if (me?.nickname) await tcb.saveNicknameColumn(user.uid, me.nickname);
         } catch {
           // 同步昵称失败不影响登录
+        }
+        return true;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        setCloud((c) => ({ ...c, syncing: false, error: message }));
+        return false;
+      }
+    },
+    [cloudSyncNow],
+  );
+
+  const cloudSignUp = useCallback(
+    async (input: {
+      email: string;
+      verificationId: string;
+      code: string;
+      username: string;
+      password: string;
+    }): Promise<boolean> => {
+      setCloud((c) => ({ ...c, syncing: true, error: null }));
+      try {
+        const user = await tcb.signUpWithEmail(input);
+        tcb.setLocalMode(false);
+        // 注册即登录：收尾和 cloudSignIn 完全同一套（换账号隔离本地库、记数据归属、立即同步、后台搬老照片）
+        setStoredAvatar(null);
+        const prevOwner = localStorage.getItem(DATA_OWNER_KEY);
+        if (prevOwner && prevOwner !== user.uid) {
+          await db.clearAll();
+        }
+        localStorage.setItem(DATA_OWNER_KEY, user.uid);
+        setCloud({ user, localMode: false, syncing: false, error: null, lastSync: null });
+        await cloudSyncNow();
+        setTimeout(() => {
+          void migrateEntryPhotos(user.uid, () => db.allEntries(), (e) => saveEntryRef.current(e));
+        }, 1500);
+        // 新账号昵称默认就是用户名（之后个人资料里可改），写进自己的行让群友名单显示
+        try {
+          await tcb.updateNickname(user.username);
+        } catch {
+          // 昵称设置失败不影响注册
+        }
+        try {
+          await tcb.saveNicknameColumn(user.uid, user.username);
+        } catch {
+          // 同上
         }
         return true;
       } catch (err) {
@@ -305,6 +358,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       saveProfile,
       resetAll,
       cloudSignIn,
+      cloudSignUp,
       cloudSignOut,
       cloudSyncNow,
       cloudUseLocal,
@@ -322,6 +376,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       saveProfile,
       resetAll,
       cloudSignIn,
+      cloudSignUp,
       cloudSignOut,
       cloudSyncNow,
       cloudUseLocal,

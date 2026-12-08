@@ -20,13 +20,83 @@ import { SportSheetHost } from "./SportSheet";
 import { useApp } from "./state";
 import { Week } from "./Week";
 
-/** 登录页：可登录（数据上云）或跳过登录（记录只存本机浏览器）。账号由群主在后台创建。 */
+/** 登录页：登录（数据上云）、自己注册新账号（邮箱验证码），或跳过登录（记录只存本机浏览器）。 */
 function LoginView({ onSkip }: { onSkip?: () => void } = {}) {
-  const { cloud, cloudSignIn, cloudUseLocal } = useApp();
+  const { cloud, cloudSignIn, cloudSignUp, cloudUseLocal } = useApp();
+  const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const disabled = busy || !username.trim() || !password.trim();
+
+  // 注册面板：邮箱 → 验证码（60 秒重发倒计时）→ 用户名 + 密码
+  const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [regUser, setRegUser] = useState("");
+  const [regPwd, setRegPwd] = useState("");
+  const [verificationId, setVerificationId] = useState("");
+  const [resendIn, setResendIn] = useState(0);
+  const [regMsg, setRegMsg] = useState<{ tone: "info" | "error"; text: string } | null>(null);
+
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const t = window.setTimeout(() => setResendIn((s) => s - 1), 1000);
+    return () => window.clearTimeout(t);
+  }, [resendIn]);
+
+  async function sendCode() {
+    if (busy || resendIn > 0) return;
+    setBusy(true);
+    setRegMsg(null);
+    try {
+      const res = await tcb.sendEmailBindCode(email.trim());
+      setVerificationId(res.verificationId);
+      setCode("");
+      setResendIn(60);
+      setRegMsg({ tone: "info", text: "验证码已发送，10 分钟内有效。" });
+    } catch (err) {
+      setRegMsg({
+        tone: "error",
+        text: err instanceof Error ? err.message : "验证码发送失败，请稍后重试。",
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitSignUp() {
+    if (busy) return;
+    setRegMsg(null);
+    if (!verificationId) {
+      setRegMsg({ tone: "error", text: "请先点「发送验证码」。" });
+      return;
+    }
+    if (code.trim().length !== 6) {
+      setRegMsg({ tone: "error", text: "请输入邮箱收到的 6 位验证码。" });
+      return;
+    }
+    const name = regUser.trim();
+    if (name.length < 5 || name.length > 24) {
+      setRegMsg({ tone: "error", text: "用户名要 5~24 个字符。" });
+      return;
+    }
+    if (!/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}$/.test(regPwd)) {
+      setRegMsg({ tone: "error", text: "密码至少 8 位，需包含大小写字母、数字和特殊字符。" });
+      return;
+    }
+    setBusy(true);
+    try {
+      await cloudSignUp({
+        email: email.trim(),
+        verificationId,
+        code: code.trim(),
+        username: name,
+        password: regPwd,
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <div className="grid min-h-dvh place-items-center bg-stone-50 px-6 dark:bg-stone-950">
@@ -35,47 +105,131 @@ function LoginView({ onSkip }: { onSkip?: () => void } = {}) {
           <img src="./icon.svg" alt="" className="size-12 rounded-xl" />
           <span className="text-2xl font-bold tracking-tight">爱之歌·食记</span>
         </div>
-        <div className="card grid gap-3 p-5">
-          <p className="text-sm text-stone-500 dark:text-stone-400">账号请联系群主创建。</p>
-          <label className="grid gap-1">
-            <span className="text-xs font-medium text-stone-500 dark:text-stone-400">用户名</span>
-            <input
-              className="input"
-              placeholder="用户名"
-              autoComplete="username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-            />
-          </label>
-          <label className="grid gap-1">
-            <span className="text-xs font-medium text-stone-500 dark:text-stone-400">密码</span>
-            <input
-              className="input"
-              type="password"
-              placeholder="密码"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !disabled) {
-                  setBusy(true);
-                  void cloudSignIn(username.trim(), password).finally(() => setBusy(false));
-                }
+        {mode === "signin" ? (
+          <div className="card grid gap-3 p-5">
+            <label className="grid gap-1">
+              <span className="text-xs font-medium text-stone-500 dark:text-stone-400">用户名</span>
+              <input
+                className="input"
+                placeholder="用户名"
+                autoComplete="username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+              />
+            </label>
+            <label className="grid gap-1">
+              <span className="text-xs font-medium text-stone-500 dark:text-stone-400">密码</span>
+              <input
+                className="input"
+                type="password"
+                placeholder="密码"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !disabled) {
+                    setBusy(true);
+                    void cloudSignIn(username.trim(), password).finally(() => setBusy(false));
+                  }
+                }}
+              />
+            </label>
+            <Button
+              busy={busy}
+              disabled={disabled}
+              onClick={() => {
+                setBusy(true);
+                void cloudSignIn(username.trim(), password).finally(() => setBusy(false));
               }}
-            />
-          </label>
-          <Button
-            busy={busy}
-            disabled={disabled}
-            onClick={() => {
-              setBusy(true);
-              void cloudSignIn(username.trim(), password).finally(() => setBusy(false));
-            }}
-          >
-            登录
-          </Button>
-          {cloud.error ? <Notice tone="error">{cloud.error}</Notice> : null}
-        </div>
+            >
+              登录
+            </Button>
+            {cloud.error ? <Notice tone="error">{cloud.error}</Notice> : null}
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setMode("signup");
+                setRegMsg(null);
+              }}
+            >
+              注册新账号
+            </Button>
+          </div>
+        ) : (
+          <div className="card grid gap-3 p-5">
+            <label className="grid gap-1">
+              <span className="text-xs font-medium text-stone-500 dark:text-stone-400">邮箱</span>
+              <div className="flex gap-2">
+                <input
+                  className="input min-w-0 flex-1"
+                  placeholder="邮箱"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+                <Button
+                  variant="secondary"
+                  busy={busy && resendIn === 0}
+                  disabled={resendIn > 0 || !email.trim()}
+                  onClick={() => void sendCode()}
+                >
+                  {resendIn > 0 ? `${resendIn}s` : "发送验证码"}
+                </Button>
+              </div>
+            </label>
+            <label className="grid gap-1">
+              <span className="text-xs font-medium text-stone-500 dark:text-stone-400">验证码</span>
+              <input
+                className="input"
+                placeholder="6 位数字"
+                inputMode="numeric"
+                maxLength={6}
+                autoComplete="one-time-code"
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+              />
+            </label>
+            <label className="grid gap-1">
+              <span className="text-xs font-medium text-stone-500 dark:text-stone-400">用户名</span>
+              <input
+                className="input"
+                placeholder="5~24 个字符"
+                autoComplete="username"
+                value={regUser}
+                onChange={(e) => setRegUser(e.target.value)}
+              />
+            </label>
+            <label className="grid gap-1">
+              <span className="text-xs font-medium text-stone-500 dark:text-stone-400">密码</span>
+              <input
+                className="input"
+                type="password"
+                placeholder="至少 8 位，含大小写/数字/特殊字符"
+                autoComplete="new-password"
+                value={regPwd}
+                onChange={(e) => setRegPwd(e.target.value)}
+              />
+            </label>
+            <Button
+              busy={busy}
+              disabled={busy || !email.trim() || !code.trim() || !regUser.trim() || !regPwd}
+              onClick={() => void submitSignUp()}
+            >
+              注册并登录
+            </Button>
+            {regMsg ? <Notice tone={regMsg.tone}>{regMsg.text}</Notice> : null}
+            {cloud.error ? <Notice tone="error">{cloud.error}</Notice> : null}
+            <Button
+              variant="ghost"
+              onClick={() => {
+                setMode("signin");
+                setRegMsg(null);
+              }}
+            >
+              返回登录
+            </Button>
+          </div>
+        )}
         <div className="mt-3 border-t border-stone-200 pt-4 text-center dark:border-stone-800">
           <Button
             variant="ghost"

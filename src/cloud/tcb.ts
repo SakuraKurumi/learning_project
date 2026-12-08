@@ -407,6 +407,73 @@ export async function bindMyEmail(
 }
 
 /* ------------------------------------------------------------------ */
+/* 自助注册（完全开放）：邮箱收验证码 → 自选用户名 + 自设密码，注册即登录  */
+/* ------------------------------------------------------------------ */
+
+export interface SignUpInput {
+  email: string;
+  /** 发验证码时拿到的凭证 id（sendEmailBindCode 的返回） */
+  verificationId: string;
+  /** 邮箱收到的 6 位验证码 */
+  code: string;
+  username: string;
+  password: string;
+}
+
+/** 注册接口的报错原文 → 人话；识别不了的返回 null（调用方再兜底）。
+ *  实测过的原文：邮箱被占 = 409「user <邮箱> 已存在」；用户名被占 = 409「username already used by other」。 */
+function signUpFailText(raw: string, errorCode?: number): string | null {
+  if (errorCode === 6 || /已存在|already/i.test(raw)) {
+    return /username/i.test(raw)
+      ? "这个用户名已被占用，换一个试试。"
+      : "这个邮箱已经注册过账号，直接登录即可。";
+  }
+  if (/username/i.test(raw)) return "用户名要 5~24 个字符。";
+  if (/password/i.test(raw)) return "密码至少 8 位，需包含大小写字母、数字和特殊字符。";
+  if (/verification_token|token|jwt/i.test(raw)) return EMAIL_CODE_EXPIRED;
+  return null;
+}
+
+/** 自助注册：校验验证码换凭证 → 提交注册。成功直接写入登录态（不用再输一遍账号密码）。 */
+export async function signUpWithEmail(input: SignUpInput): Promise<CloudUser> {
+  const verificationToken = await verifyEmailBindCode(input.verificationId, input.code);
+  const res = await fetch(`${GATEWAY}/auth/v1/signup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      email: input.email,
+      verification_token: verificationToken,
+      username: input.username,
+      password: input.password,
+    }),
+  });
+  const body = (await res.json().catch(() => ({}))) as AuthError & {
+    access_token?: string;
+    refresh_token?: string;
+    expires_in?: number;
+    sub?: string;
+  };
+  if (!res.ok) {
+    const raw = body.error_description || body.message || `HTTP ${res.status}`;
+    throw new Error(signUpFailText(raw, body.error_code) ?? `注册失败：${raw}`);
+  }
+  // 接口文档说成功响应和登录同构（带 access_token）；万一平台只回空壳，账号其实已经建好，
+  // 提示用新账号登录一次即可，不算注册失败
+  if (!body.access_token) {
+    throw new Error("注册成功，但没有自动登录，请返回用新账号登录一次。");
+  }
+  const uid = body.sub || decodeSub(body.access_token);
+  saveSession({
+    token: body.access_token,
+    refresh: body.refresh_token ?? "",
+    expiresAt: Date.now() + (body.expires_in ?? 7200) * 1000,
+    uid,
+    username: input.username,
+  });
+  return { uid, username: input.username };
+}
+
+/* ------------------------------------------------------------------ */
 /* 群友公开记录与评价                                                   */
 /* ------------------------------------------------------------------ */
 
