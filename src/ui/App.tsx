@@ -355,7 +355,8 @@ export function App() {
   }, [cloudUid]);
 
   // 未登录（本地模式）也保留群友入口，点进去提示登录；运动打卡按需求文档：没登录就不显示入口
-  const nav = cloud.user ? NAV : NAV.filter((n) => n.route.name !== "sport");
+  // 离线模式保留完整导航（运动打卡走本机存储）；未登录又未开离线模式才藏「运动」
+  const nav = cloud.user || cloud.localMode ? NAV : NAV.filter((n) => n.route.name !== "sport");
 
   // 登录门禁：未登录且未选「跳过登录」时只显示登录页（登录后数据自动上云）
   if (!cloud.user && !cloud.localMode) {

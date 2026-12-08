@@ -34,8 +34,8 @@ export async function uploadPhoto(uid: string, name: string, blob: Blob): Promis
 
 /**
  * 存一张照片的最终值：登录就传仓库拿链接（1280px 原图）；
- * 没登录或传失败（断网）退回 256px 数据链接——照片先存下来，之后迁移再搬。
- * 传入的若是已有的链接（编辑时没动过这张照片），原样返回。
+ * 没登录（离线模式）或传失败（断网）退回 1280px 数据链接先存本机——
+ * 之后登录了会自动迁移进仓库。传入的若是已有的链接（编辑时没动过这张照片），原样返回。
  */
 export async function storedPhoto(
   uid: string | undefined,
@@ -51,7 +51,7 @@ export async function storedPhoto(
       // 掉到下面的数据链接兜底
     }
   }
-  return photoDataUrl(photo.thumbnail);
+  return photoDataUrl(photo.file);
 }
 
 /**

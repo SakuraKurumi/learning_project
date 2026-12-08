@@ -45,6 +45,23 @@ export interface Entry {
 export const SEXES = ["female", "male"] as const;
 export type Sex = (typeof SEXES)[number];
 
+/** 离线模式（不登录）的运动打卡：结构与云端 sport_checkins 一致，只存本机。 */
+export interface LocalSport {
+  id: string;
+  /** 离线模式固定 "local"。 */
+  uid: string;
+  sport: string;
+  note: string;
+  /** 归属日期 YYYY-MM-DD。 */
+  dateKey: string;
+  /** 打卡时刻（毫秒）。 */
+  time: number;
+  thumb: string | null;
+  photo: string | null;
+  photos: string[];
+  createdAt: string;
+}
+
 export const ACTIVITIES = {
   sedentary: { label: "久坐", hint: "办公室工作，几乎不运动", factor: 1.2 },
   light: { label: "轻度活动", hint: "每周运动 1–3 天", factor: 1.375 },

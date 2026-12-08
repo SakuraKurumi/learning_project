@@ -625,7 +625,8 @@ export function invalidateFeedCache() {
 
 export function Feed() {
   const { cloud } = useApp();
-  const uid = cloud.user?.uid;
+  // 离线模式动态 = 自己的本机记录流
+  const uid = cloud.user?.uid ?? (cloud.localMode ? "local" : undefined);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   /** 筛选：只看某人 / 只看某天 / 只看哪一类（可组合）；uid、date 为 null = 不筛选。 */
@@ -773,8 +774,9 @@ export function Feed() {
     if (boardOpen) loadBoard(weekStart, boardTab);
   }
 
-  // 换了筛选条件：这个条件下有缓存就先显示缓存
+  // 换了筛选条件：这个条件下有缓存就先显示缓存（离线模式全是本机读取，不缓存直接拉最新的）
   useEffect(() => {
+    if (cloud.localMode) return;
     const cached = feedCache.get(cacheKey);
     if (cached) setData({ key: cacheKey, items: cached.items });
     const cachedSport = sportCache.get(cacheKey);
@@ -814,8 +816,8 @@ export function Feed() {
     for (const k of kindsOf(kind)) {
       const cached = k === "diet" ? feedCache.get(key) : sportCache.get(key);
       if (cached) hasOld = true;
-      // 刚拉过的不重拉；没有的、过期的才拉
-      if (!cached || Date.now() - cached.at >= CACHE_MS) missing.push(k);
+      // 刚拉过的不重拉；没有的、过期的才拉（离线模式全是本机读取，每次都拉最新的）
+      if (!cached || cloud.localMode || Date.now() - cached.at >= CACHE_MS) missing.push(k);
     }
     if (missing.length > 0) loadRef.current(hasOld, missing); // 有旧数据就静默刷新，没有才转圈
   }, [uid, filterUid, filterDate, kind]);
@@ -958,7 +960,7 @@ export function Feed() {
           ),
         })) ?? null);
 
-  if (!cloud.user) {
+  if (!cloud.user && !cloud.localMode) {
     return (
       <div className="card mt-2 grid gap-3 text-center">
         <p className="font-medium">登录后才可以查看群友的动态</p>

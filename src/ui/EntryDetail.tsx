@@ -59,7 +59,8 @@ export function EntryDetail({ uid, date, id }: { uid: string; date: string; id: 
   const [error, setError] = useState<string | null>(null);
   // 大图灯箱（和运动详情页共用一个）：占一层浏览器历史，系统返回先关大图，不会直接跳出本页
   const lb = useLightbox();
-  const self = cloud.user?.uid === uid;
+  // 离线模式的记录全都是自己的
+  const self = tcb.localModeEnabled() || cloud.user?.uid === uid;
 
   /** 返回：从列表点进来的就回到原来的位置；直接打开本页的退到动态列表。 */
   function back() {

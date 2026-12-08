@@ -6,6 +6,7 @@ import {
   DEFAULT_PROFILE,
   type Entry,
   type Goals,
+  type LocalSport,
   type Profile,
 } from "./model";
 import { merge, type Snapshot, type SyncedEntry, toBase64 } from "./sync";
@@ -28,6 +29,8 @@ interface Schema extends DBSchema {
   /** Deleted meals: id → when, so a sync does not bring them back. */
   deleted: { key: string; value: number };
   meta: { key: keyof Meta; value: Meta[keyof Meta] };
+  /** 离线模式的运动打卡（不登录时运动记录只存本机）。 */
+  sport: { key: string; value: LocalSport; indexes: { date: string } };
 }
 
 const DB_NAME = "calorie-ai-tracker";
@@ -44,7 +47,7 @@ const SETTINGS_KEY = "me";
 let db: Promise<IDBPDatabase<Schema>> | null = null;
 
 function open(): Promise<IDBPDatabase<Schema>> {
-  db ??= openDB<Schema>(DB_NAME, 2, {
+  db ??= openDB<Schema>(DB_NAME, 3, {
     upgrade(d, oldVersion) {
       if (oldVersion < 1) {
         d.createObjectStore("entries", { keyPath: "id" }).createIndex("date", "date");
@@ -54,6 +57,9 @@ function open(): Promise<IDBPDatabase<Schema>> {
       if (oldVersion < 2) {
         d.createObjectStore("deleted");
         d.createObjectStore("meta");
+      }
+      if (oldVersion < 3) {
+        d.createObjectStore("sport", { keyPath: "id" }).createIndex("date", "dateKey");
       }
     },
   });
@@ -92,6 +98,24 @@ export async function deleteEntry(id: string): Promise<void> {
   changed();
 }
 
+/* ---------------- 离线模式的运动打卡（只存本机） ---------------- */
+
+/** 全部本地运动打卡，按打卡时刻从近到远。 */
+export async function allSport(): Promise<LocalSport[]> {
+  const list = await (await open()).getAll("sport");
+  return list.sort((a, b) => b.time - a.time || (a.id < b.id ? 1 : -1));
+}
+
+export async function putSport(record: LocalSport): Promise<void> {
+  await (await open()).put("sport", record);
+  changed();
+}
+
+export async function deleteSport(id: string): Promise<void> {
+  await (await open()).delete("sport", id);
+  changed();
+}
+
 export async function loadSettings(): Promise<Settings> {
   const saved = await (await open()).get("settings", SETTINGS_KEY);
   return {
@@ -124,11 +148,13 @@ export async function clearChat(): Promise<void> {
   changed();
 }
 
-/** Removes every meal, the profile, the goals and the conversation. */
+/** Removes every meal, the profile, the goals, the conversation and local sport check-ins. */
 export async function clearAll(): Promise<void> {
   const d = await open();
   await Promise.all([
-    ...(["entries", "settings", "chat", "deleted", "meta"] as const).map((s) => d.clear(s)),
+    ...(["entries", "settings", "chat", "deleted", "meta", "sport"] as const).map((s) =>
+      d.clear(s),
+    ),
   ]);
   // 旧版 GitHub 同步的令牌密封库已废弃，顺手清掉
   indexedDB.deleteDatabase("calorie-ai-tracker-sealed");

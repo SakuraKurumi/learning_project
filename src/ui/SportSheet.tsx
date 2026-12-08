@@ -90,8 +90,8 @@ export function SportSheetHost() {
 
   return (
     <>
-      {/* 没登录就没有运动打卡；退出登录时还开着的面板一并收掉 */}
-      {cloud.user && target ? (
+      {/* 没登录（离线模式也能打卡）就没有运动打卡；退出登录时还开着的面板一并收掉 */}
+      {(cloud.user || cloud.localMode) && target ? (
         // 每次打开都是新的一张面板（key 不同）：里面填的内容不会带到下一次
         <SportCheckinSheet
           key={target.editing?.id ?? target.dateKey}

@@ -5,6 +5,7 @@
  * - 数据：/v1/rdb/rest/diary_snapshots（Bearer Token + RLS 按用户隔离）
  * - Publishable Key 为公开凭据（默认拒绝：仅放行开了 RLS 的表），可安全放前端。
  */
+import { allEntries, photoDataUrl } from "../data/db";
 import type { Snapshot } from "../data/sync";
 
 const ENV_ID = "mygo-checkin-d2gt2ayisf7cb9c9d";
@@ -609,6 +610,20 @@ export interface PublicDay {
 
 /** 看某人某天的饮食记录（数据库只吐条目，教练聊天等隐私不会出库；TA 隐藏时返回 null）。 */
 export async function fetchPublicDay(uid: string, date: string): Promise<PublicDay | null> {
+  // 离线模式：看的就是自己本机的记录
+  if (localModeEnabled()) {
+    const list = (await allEntries()).filter((e) => e.date === date);
+    const entries = await Promise.all(
+      list.map(async ({ photo, photos, ...e }) => ({
+        ...e,
+        ...(photo ? { photo: await photoDataUrl(photo) } : {}),
+        ...(photos?.length
+          ? { photos: await Promise.all(photos.map((p) => photoDataUrl(p))) }
+          : {}),
+      })),
+    );
+    return { uid, nickname: "我", avatar: null, entries };
+  }
   const res = await authedFetch(`/v1/rdb/rest/rpc/get_public_day`, {
     method: "POST",
     body: JSON.stringify({ p_uid: uid, p_date: date }),
@@ -755,6 +770,7 @@ export interface LeaderRow {
 
 /** 本周（自 weekStart 周一起）各公开用户的打卡天数/达标天数排名。 */
 export async function getWeekLeaderboard(weekStart: string): Promise<LeaderRow[]> {
+  if (localModeEnabled()) return []; // 离线模式没有群友，榜单为空
   const res = await authedFetch(`/v1/rdb/rest/rpc/get_week_leaderboard`, {
     method: "POST",
     body: JSON.stringify({ p_week_start: weekStart }),
@@ -773,6 +789,31 @@ export async function getWeekLeaderboard(weekStart: string): Promise<LeaderRow[]
 
 /** 公开用户最近 N 天的记录（新→旧，最多 24 条，每条带评价数）；可按人（uid）和/或精确日期过滤，选日期可查任意历史。 */
 export async function getPublicFeed(days = 30, uid?: string, date?: string): Promise<FeedItem[]> {
+  // 离线模式：动态就是自己本机的记录流
+  if (localModeEnabled()) {
+    const since = Date.now() - days * 86_400_000;
+    const list = (await allEntries())
+      .filter((e) => e.time >= since && (!date || e.date === date))
+      .sort((a, b) => b.time - a.time)
+      .slice(0, 24);
+    return Promise.all(
+      list.map(async ({ photo, photos, ...e }) => ({
+        uid: "local",
+        nickname: "我",
+        avatar: null,
+        entryId: e.id,
+        title: e.title,
+        mealType: e.mealType,
+        time: e.time,
+        photo: photo ? await photoDataUrl(photo) : null,
+        photos: photos ? await Promise.all(photos.map((p) => photoDataUrl(p))) : [],
+        notes: e.notes ?? "",
+        itemNames: e.items.map((i) => i?.name ?? "").filter(Boolean),
+        dateKey: e.date,
+        commentCount: 0,
+      })),
+    );
+  }
   const res = await authedFetch(`/v1/rdb/rest/rpc/get_public_feed`, {
     method: "POST",
     body: JSON.stringify({

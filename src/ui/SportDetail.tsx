@@ -20,6 +20,7 @@ import { Button, Icon, Spinner } from "./kit";
 import { canGoBackInApp, go, href } from "./router";
 import { clockLabel, dateLabel, isBackfilled, sportOf } from "./sports";
 import { useApp } from "./state";
+import { localModeEnabled } from "../cloud/tcb";
 
 /** 加载结果连同它是哪一条的：换了一条时不拿上一条充数。 */
 type State = {
@@ -31,7 +32,8 @@ type State = {
 
 export function SportDetail({ uid, date, id }: { uid: string; date: string; id: string }) {
   const { cloud } = useApp();
-  const self = cloud.user?.uid === uid;
+  // 离线模式的运动记录全都是自己的
+  const self = localModeEnabled() || cloud.user?.uid === uid;
   const key = `${uid}|${date}|${id}`;
   const [state, setState] = useState<State | null>(null);
   const lb = useLightbox();

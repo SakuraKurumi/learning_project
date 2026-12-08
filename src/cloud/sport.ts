@@ -2,8 +2,17 @@
  * 运动打卡：单独一张表 sport_checkins（一次打卡一行），走 HTTP 网关，权限靠数据库的行级规则——
  * 能看到自己的和公开群友的，增、改、删只能是自己的。
  * 不进「每人一整包」的同步数据；列表只带缩略图，大图点开才取。
+ * 不登录（离线模式）时全套走本机 IndexedDB 存储，界面不变，只是没有群友的动态。
  */
-import { authedFetch, cloudUser, listPublicUsers } from "./tcb";
+import { allSport, deleteSport, putSport } from "../data/db";
+import type { LocalSport } from "../data/model";
+import { addDays } from "../data/dates";
+import { authedFetch, cloudUser, listPublicUsers, localModeEnabled } from "./tcb";
+
+/** 离线模式运动记录的归属 uid。 */
+const LOCAL_UID = "local";
+/** 离线模式「我的记录」一页的条数（和云端 p_limit 一致）。 */
+const LOCAL_PAGE = 20;
 
 export interface SportCheckin {
   id: string;
@@ -52,6 +61,73 @@ function toCheckin(r: Row): SportCheckin {
 /** 运动的评价存在评价表里，entry_id 写成 'sport:' + 打卡 id：和某一餐的评价共用一张表，靠前缀区分。 */
 export const sportCommentKey = (checkinId: string) => `sport:${checkinId}`;
 
+/* ---------------- 离线模式（不登录）：全套走本机 IndexedDB ---------------- */
+
+function localToCheckin(r: LocalSport): SportCheckin {
+  return {
+    id: r.id,
+    sport: r.sport,
+    note: r.note,
+    dateKey: r.dateKey,
+    time: r.time,
+    thumb: r.thumb,
+    ...(r.photos.length ? { photos: r.photos } : {}),
+    createdAt: r.createdAt,
+    commentCount: 0,
+  };
+}
+
+async function localFind(id: string): Promise<LocalSport | undefined> {
+  return (await allSport()).find((r) => r.id === id);
+}
+
+/** 离线版「我的运动」：和 get_my_sport 同一个算法，只是数据在本机。 */
+async function localMySport(
+  weekStart: string,
+  month: string,
+  today: string,
+  offset: number,
+): Promise<MySport> {
+  const all = await allSport();
+  const week = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i))
+    .map((dateKey) => ({ dateKey, count: all.filter((r) => r.dateKey === dateKey).length }))
+    .filter((w) => w.count > 0);
+  const monthRows = all.filter((r) => r.dateKey.startsWith(`${month}-`));
+  const bySport = new Map<string, number>();
+  for (const r of monthRows) bySport.set(r.sport, (bySport.get(r.sport) ?? 0) + 1);
+  return {
+    week,
+    month: {
+      days: new Set(monthRows.map((r) => r.dateKey)).size,
+      total: monthRows.length,
+      bySport: [...bySport]
+        .map(([sport, count]) => ({ sport, count }))
+        .sort((a, b) => b.count - a.count || (a.sport < b.sport ? -1 : 1)),
+    },
+    today: all.filter((r) => r.dateKey === today).map(localToCheckin),
+    recent: all.slice(offset, offset + LOCAL_PAGE).map(localToCheckin),
+    more: all.length > offset + LOCAL_PAGE,
+  };
+}
+
+/** 离线版运动动态：只有自己的打卡（本地模式没有群友数据）。 */
+async function localFeed(): Promise<SportFeedItem[]> {
+  return (await allSport()).slice(0, 24).map((r) => ({
+    uid: LOCAL_UID,
+    nickname: "我",
+    avatar: null,
+    id: r.id,
+    sport: r.sport,
+    note: r.note,
+    dateKey: r.dateKey,
+    time: r.time,
+    thumb: r.thumb,
+    photo: r.photo ?? r.thumb,
+    photos: r.photos,
+    commentCount: 0,
+  }));
+}
+
 const LIST_SELECT = "id,sport,note,date_key,time,thumb,created_at";
 
 /** 我的运动：今天、本周、本月、我的记录，一次拿回。 */
@@ -73,6 +149,7 @@ export async function fetchMySport(
   today: string,
   offset = 0,
 ): Promise<MySport> {
+  if (localModeEnabled()) return localMySport(weekStart, month, today, offset);
   const res = await authedFetch(`/v1/rdb/rest/rpc/get_my_sport`, {
     method: "POST",
     body: JSON.stringify({
@@ -126,6 +203,7 @@ export interface SportFeedItem {
 export async function fetchSportFeed(
   opts: { days?: number; uid?: string; date?: string } = {},
 ): Promise<SportFeedItem[]> {
+  if (localModeEnabled()) return localFeed();
   const res = await authedFetch(`/v1/rdb/rest/rpc/get_sport_feed`, {
     method: "POST",
     body: JSON.stringify({
@@ -164,6 +242,7 @@ export interface SportLeaderRow {
 
 /** 本周（自 weekStart 周一起）各公开群友的运动天数 / 次数排名：天数多的在前，0 天的也在榜上。 */
 export async function fetchSportLeaderboard(weekStart: string): Promise<SportLeaderRow[]> {
+  if (localModeEnabled()) return []; // 离线模式没有群友，榜单为空
   const res = await authedFetch(`/v1/rdb/rest/rpc/get_sport_week_leaderboard`, {
     method: "POST",
     body: JSON.stringify({ p_week_start: weekStart }),
@@ -189,6 +268,22 @@ export async function addSportCheckin(input: {
   /** 附加照片（第 2~9 张）的仓库链接 */
   photos?: string[];
 }): Promise<SportCheckin> {
+  if (localModeEnabled()) {
+    const record: LocalSport = {
+      id: crypto.randomUUID(),
+      uid: LOCAL_UID,
+      sport: input.sport,
+      note: input.note,
+      dateKey: input.dateKey,
+      time: Date.now(),
+      thumb: input.thumb ?? null,
+      photo: input.photo ?? null,
+      photos: input.photos ?? [],
+      createdAt: new Date().toISOString(),
+    };
+    await putSport(record);
+    return localToCheckin(record);
+  }
   const me = cloudUser();
   if (!me) throw new Error("登录后才能打卡");
   const res = await authedFetch(`/v1/rdb/rest/sport_checkins?select=${LIST_SELECT}`, {
@@ -217,6 +312,7 @@ export async function addSportCheckin(input: {
 
 /** 删除自己的一条打卡（照片一起删）。 */
 export async function deleteSportCheckin(id: string): Promise<void> {
+  if (localModeEnabled()) return deleteSport(id);
   const res = await authedFetch(`/v1/rdb/rest/sport_checkins?id=eq.${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
@@ -241,6 +337,17 @@ export async function updateSportCheckin(
   id: string,
   patch: SportCheckinPatch,
 ): Promise<SportCheckinDetail> {
+  if (localModeEnabled()) {
+    const r = await localFind(id);
+    if (!r) throw new Error("没有收到修改结果，请回到运动页刷新看看。");
+    if (patch.sport !== undefined) r.sport = patch.sport;
+    if (patch.note !== undefined) r.note = patch.note;
+    if (patch.thumb !== undefined) r.thumb = patch.thumb;
+    if (patch.photo !== undefined) r.photo = patch.photo;
+    if (patch.photos !== undefined) r.photos = patch.photos ?? [];
+    await putSport(r);
+    return { ...localToCheckin(r), photo: r.photo, photos: r.photos, uid: r.uid };
+  }
   const me = cloudUser();
   if (!me) throw new Error("登录后才能修改");
   const res = await authedFetch(
@@ -276,6 +383,10 @@ export type SportCheckinDetail = SportCheckin & {
 };
 
 export async function fetchSportCheckin(id: string): Promise<SportCheckinDetail | null> {
+  if (localModeEnabled()) {
+    const r = await localFind(id);
+    return r ? { ...localToCheckin(r), photo: r.photo, photos: r.photos, uid: r.uid } : null;
+  }
   const res = await authedFetch(
     `/v1/rdb/rest/sport_checkins?id=eq.${encodeURIComponent(id)}&select=uid,${LIST_SELECT},photo,photos`,
   );
@@ -290,6 +401,7 @@ export async function fetchSportCheckin(id: string): Promise<SportCheckinDetail 
 
 /** 只取一条打卡的大图（列表里点缩略图看大图用）。 */
 export async function fetchSportPhoto(id: string): Promise<string | null> {
+  if (localModeEnabled()) return (await localFind(id))?.photo ?? null;
   const res = await authedFetch(
     `/v1/rdb/rest/sport_checkins?id=eq.${encodeURIComponent(id)}&select=photo`,
   );

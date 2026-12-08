@@ -273,7 +273,8 @@ function CheckinRow({
 
 export function Sport() {
   const { cloud } = useApp();
-  const uid = cloud.user?.uid;
+  // 离线模式固定一个 uid，详情页用它识别「都是我的」
+  const uid = cloud.user?.uid ?? (cloud.localMode ? "local" : undefined);
   const today = dayKey();
   const month = today.slice(0, 7);
   const [weekOffset, setWeekOffsetState] = useState(view.weekOffset);
@@ -563,7 +564,7 @@ export function Sport() {
     if (uid) go({ name: "sportEntry", uid, date: c.dateKey, id: c.id });
   };
 
-  if (!cloud.user) {
+  if (!cloud.user && !cloud.localMode) {
     return (
       <div className="card mt-2 grid gap-3 text-center">
         <p className="font-medium">登录后才能运动打卡</p>

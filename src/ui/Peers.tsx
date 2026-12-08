@@ -941,6 +941,15 @@ export function Comments({
   const roots = (items ?? []).filter((c) => !c.parentId);
   const repliesOf = (id: string) => (items ?? []).filter((c) => c.parentId === id);
 
+  // 离线模式的记录不参与评价（评价要上云）：等所有 hooks 跑完再提前返回
+  if (cloud.localMode) {
+    return (
+      <div className="card mt-2 p-4 text-center text-sm text-stone-500 dark:text-stone-400">
+        登录后才能使用评价。
+      </div>
+    );
+  }
+
   /** 作者头像：有头像显示图片（不再只画首字母圈），没有退回首字母；点一下去 TA 的记录页。 */
   const commentAvatar = (uid: string, name: string, small: boolean) => {
     const src = avatars[uid] ?? null;
