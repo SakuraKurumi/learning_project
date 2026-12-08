@@ -12,7 +12,7 @@ import { dayKey } from "../data/dates";
 import { Button, Icon, type IconName, PageTitle, Spinner } from "./kit";
 import { CalendarButton } from "./DateNav";
 import { go } from "./router";
-import { SPORT_CHECKIN_ADDED, SPORT_CHECKIN_REMOVED } from "./SportSheet";
+import { SPORT_CHECKIN_ADDED, SPORT_CHECKIN_REMOVED, SPORT_CHECKIN_UPDATED } from "./SportSheet";
 import { sportOf } from "./sports";
 import { useApp } from "./state";
 
@@ -555,12 +555,34 @@ function onSportRemoved(e: Event) {
   if (changed) for (const update of feedViews) update();
 }
 
+/** 我改了一次打卡（项目、备注、照片）：缓存里那一条换成新的内容。日期和时间没变，榜单不用动。 */
+function onSportUpdated(e: Event) {
+  const c = (e as CustomEvent<{ checkin?: SportCheckin }>).detail?.checkin;
+  if (!c) return;
+  let changed = false;
+  for (const cached of sportCache.values())
+    for (const item of cached.items)
+      if (item.id === c.id) {
+        item.sport = c.sport;
+        item.note = c.note;
+        item.thumb = c.thumb;
+        changed = true;
+      }
+  if (changed) for (const update of feedViews) update();
+}
+
 function onCacheEvent(e: Event) {
   if (e.type === COMMENT_ADDED) onCommentAdded(e);
   else if (e.type === SPORT_CHECKIN_ADDED) onSportAdded(e);
   else if (e.type === SPORT_CHECKIN_REMOVED) onSportRemoved(e);
+  else if (e.type === SPORT_CHECKIN_UPDATED) onSportUpdated(e);
 }
-const CACHE_EVENTS = [COMMENT_ADDED, SPORT_CHECKIN_ADDED, SPORT_CHECKIN_REMOVED];
+const CACHE_EVENTS = [
+  COMMENT_ADDED,
+  SPORT_CHECKIN_ADDED,
+  SPORT_CHECKIN_REMOVED,
+  SPORT_CHECKIN_UPDATED,
+];
 // 只挂一个：开发时热更新会重复执行模块，先把上一个模块实例挂的处理函数摘掉，再挂新的
 // （否则页面会留着旧实例的处理函数，操作的是旧实例的缓存，数字就不变）
 const hookKey = "__diaryFeedCacheHook";

@@ -1,10 +1,18 @@
 /**
  * 运动打卡面板：从今天页或运动页的「运动打卡」按钮打开。手机上从底部弹出，宽屏上居中。
  * 关闭面板不保存任何内容；打卡失败（没网等）面板不关，已经填的内容都在。
+ * 同一块面板也是「编辑」：从自己的打卡详情页打开时预填原来的内容，能改项目、备注、照片。
  */
 import { useEffect, useRef, useState } from "react";
 import { dayKey } from "../data/dates";
-import { addSportCheckin, type SportCheckin, prepareSportPhoto } from "../cloud/sport";
+import {
+  addSportCheckin,
+  type SportCheckin,
+  type SportCheckinDetail,
+  type SportCheckinPatch,
+  prepareSportPhoto,
+  updateSportCheckin,
+} from "../cloud/sport";
 import { Button, Icon, Notice } from "./kit";
 import { SPORTS, sportOf } from "./sports";
 import { useApp } from "./state";
@@ -14,59 +22,82 @@ const OPEN_EVENT = "open-sport-checkin";
 /** 打卡成功后派发，detail.checkin 是写入的那一条：运动页据此就地更新，不用再查。 */
 export const SPORT_CHECKIN_ADDED = "sport-checkin-added";
 
-/** 删除成功后派发，detail.id 是删掉的那一条：动态页据此把它从缓存里拿掉。 */
+/** 删除成功后派发，detail.id 是删掉的那一条（detail.checkin 是它的内容）：动态页据此把它从缓存里拿掉。 */
 export const SPORT_CHECKIN_REMOVED = "sport-checkin-removed";
+
+/** 改完一条打卡后派发，detail.checkin 是改完的、detail.before 是改之前的：各页面的缓存据此就地换内容，不用再查。 */
+export const SPORT_CHECKIN_UPDATED = "sport-checkin-updated";
 
 /** 打开打卡面板，把卡记到 dateKey 这一天（今天，或补记的某一天）。 */
 export function openSportCheckin(dateKey: string): void {
   window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: { dateKey } }));
 }
 
+/** 打开面板改自己的一条打卡。 */
+export function openSportCheckinEdit(checkin: SportCheckinDetail): void {
+  window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: { editing: checkin } }));
+}
+
+/** 开着的面板是哪一种：记到某一天的新打卡，还是在改某一条。 */
+type SheetTarget = { dateKey: string; editing: SportCheckinDetail | null };
+
 /**
- * 挂在应用最外层：任何时候调 openSportCheckin() 都能把面板弹出来。
- * 「已打卡」的提示也挂在这里：从今天页打卡时运动页不在屏幕上，照样要提示。
+ * 挂在应用最外层：任何时候调 openSportCheckin() / openSportCheckinEdit() 都能把面板弹出来。
+ * 「已打卡」「已保存修改」的提示也挂在这里：面板盖着页面，提示要浮在最上面。
  */
 export function SportSheetHost() {
   const { cloud } = useApp();
-  const [dateKey, setDateKey] = useState<string | null>(null);
-  /** 刚打卡成功的运动名；2.8 秒后收掉 */
-  const [added, setAdded] = useState<string | null>(null);
-  const addedTimer = useRef<number | undefined>(undefined);
+  const [target, setTarget] = useState<SheetTarget | null>(null);
+  /** 刚打卡／刚保存修改时的一句话；2.8 秒后收掉 */
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
-    const on = (e: Event) => {
-      const d = (e as CustomEvent<{ dateKey?: string }>).detail?.dateKey;
-      if (d) setDateKey(d);
+    const flash = (text: string) => {
+      window.clearTimeout(toastTimer.current);
+      setToast(text);
+      toastTimer.current = window.setTimeout(() => setToast(null), 2800);
+    };
+    const onOpen = (e: Event) => {
+      const d = (e as CustomEvent<{ dateKey?: string; editing?: SportCheckinDetail }>).detail;
+      if (d?.editing) setTarget({ dateKey: d.editing.dateKey, editing: d.editing });
+      else if (d?.dateKey) setTarget({ dateKey: d.dateKey, editing: null });
     };
     const onAdded = (e: Event) => {
       const c = (e as CustomEvent<{ checkin?: SportCheckin }>).detail?.checkin;
-      if (!c) return;
-      window.clearTimeout(addedTimer.current);
-      setAdded(sportOf(c.sport).name);
-      addedTimer.current = window.setTimeout(() => setAdded(null), 2800);
+      if (c) flash(`已打卡：${sportOf(c.sport).name}`);
     };
-    window.addEventListener(OPEN_EVENT, on);
+    const onUpdated = () => flash("已保存修改");
+    window.addEventListener(OPEN_EVENT, onOpen);
     window.addEventListener(SPORT_CHECKIN_ADDED, onAdded);
+    window.addEventListener(SPORT_CHECKIN_UPDATED, onUpdated);
     return () => {
-      window.removeEventListener(OPEN_EVENT, on);
+      window.removeEventListener(OPEN_EVENT, onOpen);
       window.removeEventListener(SPORT_CHECKIN_ADDED, onAdded);
-      window.clearTimeout(addedTimer.current);
+      window.removeEventListener(SPORT_CHECKIN_UPDATED, onUpdated);
+      window.clearTimeout(toastTimer.current);
     };
   }, []);
 
   return (
     <>
       {/* 没登录就没有运动打卡；退出登录时还开着的面板一并收掉 */}
-      {cloud.user && dateKey ? (
-        <SportCheckinSheet dateKey={dateKey} onClose={() => setDateKey(null)} />
+      {cloud.user && target ? (
+        // 每次打开都是新的一张面板（key 不同）：里面填的内容不会带到下一次
+        <SportCheckinSheet
+          key={target.editing?.id ?? target.dateKey}
+          dateKey={target.dateKey}
+          editing={target.editing}
+          onClose={() => setTarget(null)}
+        />
       ) : null}
-      {added ? (
+      {toast ? (
         <div
           className="pointer-events-none fixed inset-x-0 bottom-20 z-40 flex justify-center px-4 sm:bottom-8"
           role="status"
         >
           <div className="rounded-full bg-stone-900/90 px-4 py-2 text-sm font-medium text-white shadow-lg dark:bg-stone-100 dark:text-stone-900">
-            已打卡：{added}
+            {toast}
           </div>
         </div>
       ) : null}
@@ -79,10 +110,22 @@ function fmtDate(dateKey: string): string {
   return `${d.getMonth() + 1}月${d.getDate()}日`;
 }
 
-function SportCheckinSheet({ dateKey, onClose }: { dateKey: string; onClose: () => void }) {
-  const [sport, setSport] = useState<string | null>(null);
-  const [note, setNote] = useState("");
-  const [photo, setPhoto] = useState<{ photo: string; thumb: string } | null>(null);
+function SportCheckinSheet({
+  dateKey,
+  editing,
+  onClose,
+}: {
+  dateKey: string;
+  /** 在改哪一条；null = 新打卡 */
+  editing: SportCheckinDetail | null;
+  onClose: () => void;
+}) {
+  // 改的时候先填上原来的内容
+  const [sport, setSport] = useState<string | null>(editing?.sport ?? null);
+  const [note, setNote] = useState(editing?.note ?? "");
+  const [photo, setPhoto] = useState<{ photo: string; thumb: string } | null>(
+    editing?.photo && editing.thumb ? { photo: editing.photo, thumb: editing.thumb } : null,
+  );
   const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -127,14 +170,31 @@ function SportCheckinSheet({ dateKey, onClose }: { dateKey: string; onClose: () 
     setBusy(true);
     setError(null);
     try {
-      const checkin: SportCheckin = await addSportCheckin({
-        sport,
-        note: note.trim(),
-        dateKey,
-        thumb: photo?.thumb ?? null,
-        photo: photo?.photo ?? null,
-      });
-      window.dispatchEvent(new CustomEvent(SPORT_CHECKIN_ADDED, { detail: { checkin } }));
+      if (editing) {
+        // 只传改了的字段：没换照片就不用把大图再传一遍；什么都没改就直接关，不发请求
+        const patch: SportCheckinPatch = {};
+        if (sport !== editing.sport) patch.sport = sport;
+        if (note.trim() !== editing.note) patch.note = note.trim();
+        if ((photo?.photo ?? null) !== editing.photo) {
+          patch.thumb = photo?.thumb ?? null;
+          patch.photo = photo?.photo ?? null;
+        }
+        if (Object.keys(patch).length > 0) {
+          const checkin = await updateSportCheckin(editing.id, patch);
+          window.dispatchEvent(
+            new CustomEvent(SPORT_CHECKIN_UPDATED, { detail: { checkin, before: editing } }),
+          );
+        }
+      } else {
+        const checkin = await addSportCheckin({
+          sport,
+          note: note.trim(),
+          dateKey,
+          thumb: photo?.thumb ?? null,
+          photo: photo?.photo ?? null,
+        });
+        window.dispatchEvent(new CustomEvent(SPORT_CHECKIN_ADDED, { detail: { checkin } }));
+      }
       onClose();
     } catch (err) {
       // 断网时 fetch 抛的是 TypeError，这里说成人话。面板不关，填过的内容都还在
@@ -155,7 +215,7 @@ function SportCheckinSheet({ dateKey, onClose }: { dateKey: string; onClose: () 
       className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
-      aria-label="运动打卡"
+      aria-label={editing ? "编辑打卡" : "运动打卡"}
     >
       <button
         type="button"
@@ -172,7 +232,7 @@ function SportCheckinSheet({ dateKey, onClose }: { dateKey: string; onClose: () 
         <div className="mx-auto mb-2 h-1.5 w-10 rounded-full bg-stone-200 sm:hidden dark:bg-stone-700" />
         <div className="mb-3 flex items-center justify-between gap-2">
           <h2 className="text-base font-semibold">
-            运动打卡 · {backfilled ? "补记 " : ""}
+            {editing ? "编辑打卡" : "运动打卡"} · {backfilled ? "补记 " : ""}
             {fmtDate(dateKey)}
           </h2>
           <button
@@ -271,7 +331,7 @@ function SportCheckinSheet({ dateKey, onClose }: { dateKey: string; onClose: () 
           busy={busy}
           onClick={() => void submit()}
         >
-          完成打卡
+          {editing ? "保存修改" : "完成打卡"}
         </Button>
       </div>
     </div>

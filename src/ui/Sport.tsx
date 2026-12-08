@@ -14,7 +14,12 @@ import { addDays, dayKey, formatDay, weekDays, weekStart as mondayOf } from "../
 import { Lightbox, useLightbox } from "./Lightbox";
 import { go } from "./router";
 import { ConfirmDialog } from "./Confirm";
-import { SPORT_CHECKIN_ADDED, SPORT_CHECKIN_REMOVED, openSportCheckin } from "./SportSheet";
+import {
+  SPORT_CHECKIN_ADDED,
+  SPORT_CHECKIN_REMOVED,
+  SPORT_CHECKIN_UPDATED,
+  openSportCheckin,
+} from "./SportSheet";
 import { Button, Icon, PageTitle, Spinner } from "./kit";
 import { SportBadge, WEEKDAY_LABELS, clockLabel, dateLabel, sportOf } from "./sports";
 import { useApp } from "./state";
@@ -27,21 +32,133 @@ const CACHE_MS = 60_000;
 let cache: {
   uid: string;
   weekStart: string;
+  /** 这份数据是按哪个月、哪个「今天」拉的：就地改本月统计时要用 */
+  month: string;
+  today: string;
   data: MySport;
   extra: SportCheckin[];
   at: number;
 } | null = null;
 
-/** 不在运动页的时候打了卡：缓存作废，下次进页面重新拉。 */
+/** 运动页正在屏幕上：这时打卡、删除由本页的函数就地改；不在屏幕上时（在详情页删、改）由下面的监听改缓存。 */
+let pageOpen = false;
+
+/** 就地改完后的数据；refetch = 本月统计算不准（那一天的记录没加载全），要重查一次。 */
+type CheckinPatch = { my: MySport; extra: SportCheckin[]; refetch: boolean };
+
+/** 去掉一条打卡后的数据：今天的打卡、我的记录、这一周、本月跟着变。weekStart = 这份数据是按哪一周拉的（不给就不动周）。 */
+function dropCheckin(
+  my: MySport,
+  extra: SportCheckin[],
+  c: SportCheckin,
+  weekStart: string | null,
+  today: string,
+  month: string,
+): CheckinPatch {
+  const next: MySport = {
+    ...my,
+    today: my.today.filter((x) => x.id !== c.id),
+    recent: my.recent.filter((x) => x.id !== c.id),
+  };
+  if (weekStart)
+    next.week = my.week
+      .map((w) => (w.dateKey === c.dateKey ? { ...w, count: w.count - 1 } : w))
+      .filter((w) => w.count > 0);
+  let refetch = false;
+  if (c.dateKey.startsWith(month)) {
+    const left = rowsOn(my, extra, c.dateKey).filter((x) => x.id !== c.id).length;
+    if (dayFullyLoaded(my, extra, c.dateKey, today)) {
+      next.month = {
+        days: Math.max(0, my.month.days - (left === 0 ? 1 : 0)),
+        total: Math.max(0, my.month.total - 1),
+        bySport: bump(my.month.bySport, c.sport, -1),
+      };
+    } else {
+      refetch = true;
+    }
+  }
+  return { my: next, extra: extra.filter((x) => x.id !== c.id), refetch };
+}
+
+/** 改完一条打卡（项目、备注、照片）后的数据：各处换成新的内容。日期和时间没变，所以周、月的天数和总次数都不变；换了项目才动本月各项目的次数。 */
+function swapCheckin(
+  my: MySport,
+  extra: SportCheckin[],
+  c: SportCheckin,
+  before: SportCheckin,
+  month: string,
+): CheckinPatch {
+  const swap = (x: SportCheckin): SportCheckin =>
+    x.id === c.id ? { ...x, sport: c.sport, note: c.note, thumb: c.thumb } : x;
+  return {
+    my: {
+      ...my,
+      today: my.today.map(swap),
+      recent: my.recent.map(swap),
+      month:
+        before.sport !== c.sport && c.dateKey.startsWith(month)
+          ? { ...my.month, bySport: bump(bump(my.month.bySport, before.sport, -1), c.sport, 1) }
+          : my.month,
+    },
+    extra: extra.map(swap),
+    refetch: false,
+  };
+}
+
+/**
+ * 不在运动页的时候发生的变化：
+ * - 打了卡：缓存作废，下次进页面重新拉；
+ * - 在详情页删了、改了自己的打卡：缓存就地改，下次进页面不用再拉。
+ */
 // 只挂一个：开发时热更新会重复执行模块，先把上一个模块实例挂的处理函数摘掉
-const ADDED_HOOK = "__diarySportAddedHook";
-const addedHost = window as unknown as { [ADDED_HOOK]?: () => void };
-if (addedHost[ADDED_HOOK]) window.removeEventListener(SPORT_CHECKIN_ADDED, addedHost[ADDED_HOOK]);
-const onAddedAnywhere = () => {
-  if (cache) cache.at = 0;
+const CHANGED_EVENTS = [SPORT_CHECKIN_ADDED, SPORT_CHECKIN_REMOVED, SPORT_CHECKIN_UPDATED];
+const CHANGED_HOOK = "__diarySportChangedHook";
+type ChangedHook = { events: string[]; handler: (e: Event) => void };
+const changedHost = window as unknown as { [CHANGED_HOOK]?: ChangedHook };
+const onChangedAnywhere = (e: Event) => {
+  if (!cache) return;
+  if (e.type === SPORT_CHECKIN_ADDED) {
+    // 页面没加载出来时打了卡（本页来不及就地改）：缓存作废，下次进页面重新拉
+    cache.at = 0;
+    return;
+  }
+  // 页面在屏幕上时，删除和修改由本页的函数就地改
+  if (pageOpen) return;
+  const d = (
+    e as CustomEvent<{
+      id?: string;
+      checkin?: SportCheckin;
+      before?: SportCheckin;
+    }>
+  ).detail;
+  if (e.type === SPORT_CHECKIN_REMOVED) {
+    // 这一条不在手头加载着的数据里（在没加载到的某一页上），又没带回它的内容：只能下次重查
+    const c =
+      d?.checkin ??
+      unique([...cache.data.recent, ...cache.extra, ...cache.data.today]).find(
+        (x) => x.id === d?.id,
+      );
+    if (!c) {
+      cache.at = 0;
+      return;
+    }
+    const r = dropCheckin(cache.data, cache.extra, c, cache.weekStart, cache.today, cache.month);
+    // 本月统计算不准时把缓存标成过期：进页面时先用它，再在后台重查一遍
+    cache = { ...cache, data: r.my, extra: r.extra, at: r.refetch ? 0 : Date.now() };
+    return;
+  }
+  if (!d?.checkin || !d.before) {
+    cache.at = 0;
+    return;
+  }
+  const r = swapCheckin(cache.data, cache.extra, d.checkin, d.before, cache.month);
+  cache = { ...cache, data: r.my, extra: r.extra, at: Date.now() };
 };
-addedHost[ADDED_HOOK] = onAddedAnywhere;
-window.addEventListener(SPORT_CHECKIN_ADDED, onAddedAnywhere);
+if (changedHost[CHANGED_HOOK])
+  for (const t of changedHost[CHANGED_HOOK].events)
+    window.removeEventListener(t, changedHost[CHANGED_HOOK].handler);
+changedHost[CHANGED_HOOK] = { events: CHANGED_EVENTS, handler: onChangedAnywhere };
+for (const t of CHANGED_EVENTS) window.addEventListener(t, onChangedAnywhere);
 
 function unique(list: SportCheckin[]): SportCheckin[] {
   const seen = new Set<string>();
@@ -214,7 +331,15 @@ export function Sport() {
       setData(d);
       setExtra([]);
       setLoadedWeek(ws);
-      cache = { uid: uidRef.current ?? "", weekStart: ws, data: d, extra: [], at: Date.now() };
+      cache = {
+        uid: uidRef.current ?? "",
+        weekStart: ws,
+        month,
+        today,
+        data: d,
+        extra: [],
+        at: Date.now(),
+      };
     } catch (err) {
       if (ws !== weekRef.current) return;
       if (!quiet)
@@ -285,34 +410,25 @@ export function Sport() {
   /** 删除成功：各处的数字跟着减，不发请求。 */
   function applyRemoved(c: SportCheckin) {
     const prev = dataRef.current;
-    const ws = weekRef.current;
     if (!prev) return;
-    const restExtra = extraRef.current.filter((x) => x.id !== c.id);
-    const next: MySport = {
-      ...prev,
-      today: prev.today.filter((x) => x.id !== c.id),
-      recent: prev.recent.filter((x) => x.id !== c.id),
-    };
-    if (loadedWeek === ws) {
-      next.week = prev.week
-        .map((w) => (w.dateKey === c.dateKey ? { ...w, count: w.count - 1 } : w))
-        .filter((w) => w.count > 0);
+    // 数据不是按屏幕上这一周拉的（刚翻了周、新数据还没回来）就不动周卡片
+    const week = loadedWeek === weekRef.current ? loadedWeek : null;
+    const r = dropCheckin(prev, extraRef.current, c, week, today, month);
+    commit(r.my, r.extra);
+    // 这一天在没加载到的某一页上：去掉以后本月的统计算不准，重查一次
+    if (r.refetch) window.setTimeout(() => void load(true), 400);
+  }
+
+  /** 改完一条打卡：各处换成新的内容，不发请求。 */
+  function applyUpdated(c: SportCheckin, before: SportCheckin) {
+    const prev = dataRef.current;
+    if (!prev) {
+      // 页面还没加载出来：缓存作废，加载时自然是新的
+      if (cache) cache.at = 0;
+      return;
     }
-    let refetch = false;
-    if (c.dateKey.startsWith(month)) {
-      const left = rowsOn(prev, extraRef.current, c.dateKey).filter((x) => x.id !== c.id).length;
-      if (dayFullyLoaded(prev, extraRef.current, c.dateKey, today)) {
-        next.month = {
-          days: Math.max(0, prev.month.days - (left === 0 ? 1 : 0)),
-          total: Math.max(0, prev.month.total - 1),
-          bySport: bump(prev.month.bySport, c.sport, -1),
-        };
-      } else {
-        refetch = true;
-      }
-    }
-    commit(next, restExtra);
-    if (refetch) window.setTimeout(() => void load(true), 400);
+    const r = swapCheckin(prev, extraRef.current, c, before, month);
+    commit(r.my, r.extra);
   }
 
   async function loadMore() {
@@ -347,8 +463,10 @@ export function Sport() {
     try {
       await deleteSportCheckin(c.id);
       applyRemoved(c);
-      // 告诉动态页：这一条从缓存里拿掉，不用再查
-      window.dispatchEvent(new CustomEvent(SPORT_CHECKIN_REMOVED, { detail: { id: c.id } }));
+      // 告诉动态页、群友页：这一条从缓存里拿掉，不用再查
+      window.dispatchEvent(
+        new CustomEvent(SPORT_CHECKIN_REMOVED, { detail: { id: c.id, checkin: c } }),
+      );
       showToast(`已删除：${name}`);
     } catch (err) {
       showToast(
@@ -410,6 +528,26 @@ export function Sport() {
     };
     window.addEventListener(SPORT_CHECKIN_ADDED, on);
     return () => window.removeEventListener(SPORT_CHECKIN_ADDED, on);
+  }, []);
+
+  // 在别处改了一条打卡：就地更新
+  const applyUpdatedRef = useRef<(c: SportCheckin, before: SportCheckin) => void>(() => {});
+  applyUpdatedRef.current = (c, before) => applyUpdated(c, before);
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ checkin?: SportCheckin; before?: SportCheckin }>).detail;
+      if (d?.checkin && d.before) applyUpdatedRef.current(d.checkin, d.before);
+    };
+    window.addEventListener(SPORT_CHECKIN_UPDATED, on);
+    return () => window.removeEventListener(SPORT_CHECKIN_UPDATED, on);
+  }, []);
+
+  // 记下「页面在屏幕上」：不在屏幕上时（在详情页删、改），由模块级的监听去改缓存
+  useEffect(() => {
+    pageOpen = true;
+    return () => {
+      pageOpen = false;
+    };
   }, []);
 
   // 滚到底自动加载下一页

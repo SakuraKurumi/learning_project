@@ -1,6 +1,6 @@
 /**
  * 运动打卡：单独一张表 sport_checkins（一次打卡一行），走 HTTP 网关，权限靠数据库的行级规则——
- * 能看到自己的和公开群友的，增、删只能是自己的。
+ * 能看到自己的和公开群友的，增、改、删只能是自己的。
  * 不进「每人一整包」的同步数据；列表只带缩略图，大图点开才取。
  */
 import { authedFetch, cloudUser, listPublicUsers } from "./tcb";
@@ -208,6 +208,48 @@ export async function deleteSportCheckin(id: string): Promise<void> {
     method: "DELETE",
   });
   if (!res.ok && res.status !== 204) throw new Error(`删除失败（HTTP ${res.status}）`);
+}
+
+/** 改一条打卡时能改的字段。日期和时间不能改；没给的字段不动。 */
+export interface SportCheckinPatch {
+  sport?: string;
+  note?: string;
+  thumb?: string | null;
+  photo?: string | null;
+}
+
+/**
+ * 改自己的一条打卡，只传改了的字段（没换照片就不用把大图再传一遍）。
+ * 返回改完的那一条（带大图），不用再查。只能改自己的，靠数据库的行级规则。
+ */
+export async function updateSportCheckin(
+  id: string,
+  patch: SportCheckinPatch,
+): Promise<SportCheckinDetail> {
+  const me = cloudUser();
+  if (!me) throw new Error("登录后才能修改");
+  const res = await authedFetch(
+    `/v1/rdb/rest/sport_checkins?id=eq.${encodeURIComponent(id)}&select=uid,${LIST_SELECT},photo`,
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify(patch),
+    },
+  );
+  if (!res.ok) {
+    if (res.status === 401) throw new Error("登录已过期，请重新登录后再修改。");
+    throw new Error(`修改失败（HTTP ${res.status}）`);
+  }
+  const rows = (await res.json().catch(() => null)) as
+    | (Row & {
+        photo: string | null;
+        uid: string;
+      })[]
+    | null;
+  const r = rows?.[0];
+  // 这一条已经被删掉时，数据库不报错，只是什么都没改、什么都不返回
+  if (!r) throw new Error("没有收到修改结果，请回到运动页刷新看看。");
+  return { ...toCheckin(r), photo: r.photo ?? null, uid: r.uid };
 }
 
 /** 详情页用的一条：带大图。对方不公开或已删除时返回 null。 */

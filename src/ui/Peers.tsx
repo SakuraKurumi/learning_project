@@ -1,7 +1,12 @@
 /** 群友页：互相查看公开的饮食记录和运动打卡、互相评价、接收评价提醒。 */
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { fileToPhotoDataUrl } from "../cloud/avatar";
-import { type SportFeedItem, fetchSportFeed, fetchSportPhoto } from "../cloud/sport";
+import {
+  type SportCheckin,
+  type SportFeedItem,
+  fetchSportFeed,
+  fetchSportPhoto,
+} from "../cloud/sport";
 import * as tcb from "../cloud/tcb";
 import { dayKey, relativeDay } from "../data/dates";
 import { type Entry, MEAL_TYPES } from "../data/model";
@@ -10,7 +15,7 @@ import { Lightbox, useLightbox } from "./Lightbox";
 import { Button, Icon, MacroLine, Notice, Spinner } from "./kit";
 import { DateNav } from "./DateNav";
 import { href, go } from "./router";
-import { SPORT_CHECKIN_ADDED, SPORT_CHECKIN_REMOVED } from "./SportSheet";
+import { SPORT_CHECKIN_ADDED, SPORT_CHECKIN_REMOVED, SPORT_CHECKIN_UPDATED } from "./SportSheet";
 import { SportBadge, sportOf } from "./sports";
 import { useApp } from "./state";
 
@@ -40,7 +45,7 @@ let authorNameCache: { uid: string; name: string } | null = null;
  */
 const SPORT_CACHE_MS = 3 * 60_000;
 const peerSportCache = new Map<string, { items: SportFeedItem[]; at: number }>();
-/** 正在显示的「运动」卡片：我自己打了卡或删了卡时让它们重拉。 */
+/** 正在显示的「运动」卡片：我自己打了卡、删了卡或改了卡时让它们更新。 */
 const peerSportViews = new Set<() => void>();
 
 function onMySportChanged() {
@@ -50,16 +55,33 @@ function onMySportChanged() {
       if (key.startsWith(`${me.uid}|`)) peerSportCache.delete(key);
   for (const update of peerSportViews) update();
 }
+
+/** 我改了一次打卡：缓存里那一条换成新的内容。缓存还在，所以卡片不用重拉。 */
+function onMySportUpdated(e: Event) {
+  const c = (e as CustomEvent<{ checkin?: SportCheckin }>).detail?.checkin;
+  if (!c) return;
+  for (const cached of peerSportCache.values())
+    for (const item of cached.items)
+      if (item.id === c.id) {
+        item.sport = c.sport;
+        item.note = c.note;
+        item.thumb = c.thumb;
+      }
+  for (const update of peerSportViews) update();
+}
 // 只挂一个：开发时热更新会重复执行模块，先把上一个模块实例挂的处理函数摘掉，再挂新的
 const sportHookKey = "__diaryPeerSportHook";
-const sportHookHost = window as unknown as { [sportHookKey]?: () => void };
+type SportHooks = { changed: () => void; updated: (e: Event) => void };
+const sportHookHost = window as unknown as { [sportHookKey]?: SportHooks };
 if (sportHookHost[sportHookKey]) {
-  window.removeEventListener(SPORT_CHECKIN_ADDED, sportHookHost[sportHookKey]);
-  window.removeEventListener(SPORT_CHECKIN_REMOVED, sportHookHost[sportHookKey]);
+  window.removeEventListener(SPORT_CHECKIN_ADDED, sportHookHost[sportHookKey].changed);
+  window.removeEventListener(SPORT_CHECKIN_REMOVED, sportHookHost[sportHookKey].changed);
+  window.removeEventListener(SPORT_CHECKIN_UPDATED, sportHookHost[sportHookKey].updated);
 }
-sportHookHost[sportHookKey] = onMySportChanged;
+sportHookHost[sportHookKey] = { changed: onMySportChanged, updated: onMySportUpdated };
 window.addEventListener(SPORT_CHECKIN_ADDED, onMySportChanged);
 window.addEventListener(SPORT_CHECKIN_REMOVED, onMySportChanged);
+window.addEventListener(SPORT_CHECKIN_UPDATED, onMySportUpdated);
 
 function fmtTime(iso: string): string {
   const d = new Date(iso);
@@ -339,10 +361,14 @@ function PeerSportCard({ peerUid, date, today }: { peerUid: string; date: string
     loadRef.current();
   }, [key, date, today]);
 
-  // 我自己打了卡或删了卡：正看的恰好是我这一天，就重拉（缓存已经作废）
+  // 我自己打了卡、删了卡：正看的恰好是我这一天就重拉（缓存已经作废）；
+  // 改了一条：缓存还在，直接换成缓存里的新内容，不重拉
   useEffect(() => {
     const update = () => {
-      if (tcb.cloudUser()?.uid === peerUid) loadRef.current();
+      if (tcb.cloudUser()?.uid !== peerUid) return;
+      const cached = peerSportCache.get(keyRef.current);
+      if (cached) setState({ key: keyRef.current, list: cached.items });
+      else loadRef.current();
     };
     peerSportViews.add(update);
     return () => {

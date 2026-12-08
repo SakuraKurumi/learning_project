@@ -1,16 +1,22 @@
-/** 一条运动打卡的详情：照片、备注，下面是这一条的评价区（和某一餐的详情页一样）。 */
+/**
+ * 一条运动打卡的详情：照片、备注，下面是这一条的评价区（和某一餐的详情页一样）。
+ * 自己的打卡多两个按钮：「编辑」（项目、备注、照片）和「删除」，和某一餐的详情页保持一致。
+ */
 import { useEffect, useState } from "react";
 import { getStoredAvatar } from "../cloud/avatar";
 import {
+  deleteSportCheckin,
   fetchAuthor,
   fetchSportCheckin,
   type SportAuthor,
   type SportCheckinDetail,
   sportCommentKey,
 } from "../cloud/sport";
+import { ConfirmDialog } from "./Confirm";
 import { Lightbox, useLightbox } from "./Lightbox";
 import { Avatar, Comments } from "./Peers";
-import { Button, Icon, Spinner } from "./kit";
+import { SPORT_CHECKIN_REMOVED, SPORT_CHECKIN_UPDATED, openSportCheckinEdit } from "./SportSheet";
+import { Button, Icon, Notice, Spinner } from "./kit";
 import { canGoBackInApp, go, href } from "./router";
 import { clockLabel, dateLabel, isBackfilled, sportOf } from "./sports";
 import { useApp } from "./state";
@@ -57,10 +63,71 @@ export function SportDetail({ uid, date, id }: { uid: string; date: string; id: 
     };
   }, [key, id, uid, self]);
 
+  /** 点了「删除」、正在等确认 */
+  const [askRemove, setAskRemove] = useState(false);
+  /** 正在删除：这段时间里「编辑」「删除」先不能点 */
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  // 在面板里改完这一条：换成新的内容，不重新查
+  useEffect(() => {
+    const on = (e: Event) => {
+      const c = (e as CustomEvent<{ checkin?: SportCheckinDetail }>).detail?.checkin;
+      if (!c || c.id !== id) return;
+      setState((prev) => (prev?.key === key ? { ...prev, item: c } : prev));
+    };
+    window.addEventListener(SPORT_CHECKIN_UPDATED, on);
+    return () => window.removeEventListener(SPORT_CHECKIN_UPDATED, on);
+  }, [id, key]);
+
   /** 返回：从列表点进来的就回到原来的位置；直接打开本页的退回运动页（自己的）或 TA 那天的记录。 */
   function back() {
     if (canGoBackInApp()) history.back();
     else go(self ? { name: "sport" } : { name: "peers", uid, date }, { replace: true });
+  }
+
+  /** 删除确认框占的那层历史是异步退掉的：等它退掉再往回走，不然会一次退两页（删除请求回来时它一般早就退完了，这里只是保险）。 */
+  function backAfterConfirm() {
+    const step = () => back();
+    if (!history.state?.confirm) {
+      step();
+      return;
+    }
+    let timer: number | undefined;
+    const onPop = () => {
+      window.clearTimeout(timer);
+      step();
+    };
+    // 万一那层一直没退（个别环境），也不能停在已经删掉的那一条上
+    timer = window.setTimeout(() => {
+      window.removeEventListener("popstate", onPop);
+      step();
+    }, 600);
+    window.addEventListener("popstate", onPop, { once: true });
+  }
+
+  /** 删除成功：回到来的那一页。那一页的缓存已经就地改好（运动页、动态页、群友页），不用再查。 */
+  async function doRemove(c: SportCheckinDetail) {
+    setAskRemove(false);
+    setBusy(true);
+    setActionError(null);
+    try {
+      await deleteSportCheckin(c.id);
+      window.dispatchEvent(
+        new CustomEvent(SPORT_CHECKIN_REMOVED, { detail: { id: c.id, checkin: c } }),
+      );
+      backAfterConfirm();
+    } catch (err) {
+      setActionError(
+        err instanceof TypeError
+          ? "网络连接不上，没有删掉。请检查网络后再试。"
+          : err instanceof Error
+            ? err.message
+            : String(err),
+      );
+    } finally {
+      setBusy(false);
+    }
   }
 
   if (!current) {
@@ -101,6 +168,22 @@ export function SportDetail({ uid, date, id }: { uid: string; date: string; id: 
   const s = sportOf(c.sport);
   const backfilled = isBackfilled(c);
   const name = self ? "我" : current.author?.nickname || "群友";
+  /** 只有自己的打卡有「编辑」「删除」；别人的只能看和写评价 */
+  const actions = self ? (
+    <>
+      <Button
+        variant="secondary"
+        icon="edit"
+        disabled={busy}
+        onClick={() => openSportCheckinEdit(c)}
+      >
+        编辑
+      </Button>
+      <Button variant="secondary" icon="trash" disabled={busy} onClick={() => setAskRemove(true)}>
+        删除
+      </Button>
+    </>
+  ) : null;
 
   return (
     <>
@@ -157,7 +240,15 @@ export function SportDetail({ uid, date, id }: { uid: string; date: string; id: 
           {c.note ? (
             <p className="text-sm break-words text-stone-700 dark:text-stone-200">{c.note}</p>
           ) : null}
+          {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
         </section>
+      ) : actions ? (
+        <div className="flex flex-wrap gap-2">{actions}</div>
+      ) : null}
+      {actionError ? (
+        <div className="mt-3">
+          <Notice tone="error">{actionError}</Notice>
+        </div>
       ) : null}
 
       {/* 这一条的评价区：和某一餐的评价一样，写在这里的就是对这一次运动的评价 */}
@@ -173,6 +264,15 @@ export function SportDetail({ uid, date, id }: { uid: string; date: string; id: 
 
       {/* 大图灯箱 */}
       {lb.viewing ? <Lightbox src={lb.viewing} onClose={lb.close} /> : null}
+
+      {askRemove ? (
+        <ConfirmDialog
+          title="删除这条打卡？"
+          message={`确定删除「${s.name}」这条打卡？删除后无法恢复。`}
+          onConfirm={() => void doRemove(c)}
+          onClose={() => setAskRemove(false)}
+        />
+      ) : null}
     </>
   );
 }
