@@ -455,29 +455,17 @@ export function Sport() {
     }
   }
 
-  async function doRemove() {
-    const c = askRemove;
-    if (!c) return;
-    setAskRemove(null);
-    const name = sportOf(c.sport).name;
-    try {
-      await deleteSportCheckin(c.id);
-      applyRemoved(c);
-      // 告诉动态页、群友页：这一条从缓存里拿掉，不用再查
-      window.dispatchEvent(
-        new CustomEvent(SPORT_CHECKIN_REMOVED, { detail: { id: c.id, checkin: c } }),
-      );
-      showToast(`已删除：${name}`);
-    } catch (err) {
-      showToast(
-        err instanceof TypeError
-          ? "网络连接不上，没有删掉。请检查网络后再试。"
-          : err instanceof Error
-            ? err.message
-            : String(err),
-        "error",
-      );
-    }
+  /**
+   * 删掉一条：成功后页面里的数字和列表当场变，并告诉动态页、群友页这一条从缓存里拿掉（不用再查）。
+   * 删不掉时确认面板留着原因、可以再点，这里不用管。
+   */
+  async function doRemove(c: SportCheckin) {
+    await deleteSportCheckin(c.id);
+    applyRemoved(c);
+    window.dispatchEvent(
+      new CustomEvent(SPORT_CHECKIN_REMOVED, { detail: { id: c.id, checkin: c } }),
+    );
+    showToast(`已删除：${sportOf(c.sport).name}`);
   }
 
   /** 点缩略图看大图：先显示缩略图，大图取回来后换上。 */
@@ -799,12 +787,13 @@ export function Sport() {
         </section>
       </div>
 
-      {/* 删除前先确认：页面内自己画的确认框（系统自带的在侧边栏浏览器里弹不出来，页面还会卡住） */}
+      {/* 删除前先确认：页面内自己画的确认面板（系统自带的在侧边栏浏览器里弹不出来，页面还会卡住） */}
       {askRemove ? (
         <ConfirmDialog
-          title="删除这条打卡？"
-          message={`确定删除「${sportOf(askRemove.sport).name}」这条打卡？删除后无法恢复。`}
-          onConfirm={() => void doRemove()}
+          title="删除这条运动打卡？"
+          message="删除后无法恢复。"
+          subject={sportOf(askRemove.sport).name}
+          onConfirm={() => doRemove(askRemove)}
           onClose={() => setAskRemove(null)}
         />
       ) : null}

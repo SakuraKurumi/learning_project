@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { analyzeMeal } from "../ai/meal";
 import { preparePhoto } from "../ai/image";
 import { NOT_STORED } from "../data/db";
-import { ConfirmDialog, afterConfirm } from "./Confirm";
+import { ConfirmDialog } from "./Confirm";
 import { Button, Notice, PageTitle } from "./kit";
 import { toAnswer } from "./Log";
 import { type Draft, MealEditor } from "./MealEditor";
@@ -53,11 +53,18 @@ export function Edit({ id }: { id: string }) {
   );
   const [busy, setBusy] = useState<"save" | "fix" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  /** 点了「删除」、正在等确认 */
-  const [askRemove, setAskRemove] = useState(false);
+  /**
+   * 点了「删除」、正在等确认。记下当时的名字和日期：删完的那一瞬间这条记录已经查不到了。
+   */
+  const [askRemove, setAskRemove] = useState<{ id: string; title: string; date: string } | null>(
+    null,
+  );
+  /** 已经删掉、正要离开本页：这之间不显示「未找到该记录」 */
+  const leaving = useRef(false);
   const addInput = useRef<HTMLInputElement>(null);
 
   if (!entry || !draft) {
+    if (leaving.current) return null;
     return (
       <>
         <PageTitle title="未找到该记录" />
@@ -140,24 +147,31 @@ export function Edit({ id }: { id: string }) {
   return (
     <>
       <PageTitle title="编辑饮食记录" subtitle={entry.input ? `“${entry.input}”` : undefined}>
-        <Button variant="danger" icon="trash" onClick={() => setAskRemove(true)}>
+        <Button
+          variant="danger"
+          icon="trash"
+          onClick={() => setAskRemove({ id: entry.id, title: entry.title, date: entry.date })}
+        >
           删除
         </Button>
       </PageTitle>
       {askRemove ? (
         <ConfirmDialog
-          title="删除这条记录？"
-          message={`确定删除「${entry.title}」这条记录？删除后无法恢复。`}
-          onConfirm={() => {
-            setAskRemove(false);
-            // 等确认框占的那层历史退掉，再把本页换成这一天的页面（这样返回时不会回到已经删掉的记录上）
-            afterConfirm(() => {
-              void removeEntry(entry.id).then(() =>
-                go({ name: "day", date: entry.date }, { replace: true }),
-              );
-            });
+          title="删除这条饮食记录？"
+          message="删除后无法恢复。"
+          subject={askRemove.title}
+          onConfirm={async () => {
+            leaving.current = true;
+            try {
+              await removeEntry(askRemove.id);
+            } catch (err) {
+              leaving.current = false;
+              throw err;
+            }
           }}
-          onClose={() => setAskRemove(false)}
+          // 删完把本页换成这一天的页面（确认面板会等它占的历史层退掉再跳）：返回时不会回到已经删掉的记录上
+          onDone={() => go({ name: "day", date: askRemove.date }, { replace: true })}
+          onClose={() => setAskRemove(null)}
         />
       ) : null}
       <section className="card grid gap-2">

@@ -250,7 +250,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const removeEntry = useCallback(async (id: string) => {
-    await db.deleteEntry(id);
+    try {
+      await db.deleteEntry(id);
+    } catch {
+      // 本机数据库出了问题：换成人话，确认面板里显示的就是这一句
+      throw new Error("没有删掉，请再试一次。");
+    }
     setEntries((list) => list.filter((e) => e.id !== id));
   }, []);
 

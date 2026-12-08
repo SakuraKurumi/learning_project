@@ -201,12 +201,10 @@ export function Day({ date }: { date?: string | undefined }) {
       <ProfileModal open={profileOpen} onClose={() => setProfileOpen(false)} />
       {askRemove ? (
         <ConfirmDialog
-          title="删除这条记录？"
-          message={`确定删除「${askRemove.title}」这条记录？删除后无法恢复。`}
-          onConfirm={() => {
-            void removeEntry(askRemove.id);
-            setAskRemove(null);
-          }}
+          title="删除这条饮食记录？"
+          message="删除后无法恢复。"
+          subject={askRemove.title}
+          onConfirm={() => removeEntry(askRemove.id)}
           onClose={() => setAskRemove(null)}
         />
       ) : null}

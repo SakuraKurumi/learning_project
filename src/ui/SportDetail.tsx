@@ -12,11 +12,11 @@ import {
   type SportCheckinDetail,
   sportCommentKey,
 } from "../cloud/sport";
-import { ConfirmDialog, afterConfirm } from "./Confirm";
+import { ConfirmDialog } from "./Confirm";
 import { Lightbox, useLightbox } from "./Lightbox";
 import { Avatar, Comments } from "./Peers";
 import { SPORT_CHECKIN_REMOVED, SPORT_CHECKIN_UPDATED, openSportCheckinEdit } from "./SportSheet";
-import { Button, Icon, Notice, Spinner } from "./kit";
+import { Button, Icon, Spinner } from "./kit";
 import { canGoBackInApp, go, href } from "./router";
 import { clockLabel, dateLabel, isBackfilled, sportOf } from "./sports";
 import { useApp } from "./state";
@@ -65,9 +65,6 @@ export function SportDetail({ uid, date, id }: { uid: string; date: string; id: 
 
   /** 点了「删除」、正在等确认 */
   const [askRemove, setAskRemove] = useState(false);
-  /** 正在删除：这段时间里「编辑」「删除」先不能点 */
-  const [busy, setBusy] = useState(false);
-  const [actionError, setActionError] = useState<string | null>(null);
 
   // 在面板里改完这一条：换成新的内容，不重新查
   useEffect(() => {
@@ -86,29 +83,15 @@ export function SportDetail({ uid, date, id }: { uid: string; date: string; id: 
     else go(self ? { name: "sport" } : { name: "peers", uid, date }, { replace: true });
   }
 
-  /** 删除成功：回到来的那一页。那一页的缓存已经就地改好（运动页、动态页、群友页），不用再查。 */
+  /**
+   * 删除：成功后告诉运动页、动态页、群友页这一条没了（它们的缓存当场改好）。
+   * 删不掉时确认面板自己留着原因、可以再点，这里不用管。删完回到来的那一页见下面的 onDone。
+   */
   async function doRemove(c: SportCheckinDetail) {
-    setAskRemove(false);
-    setBusy(true);
-    setActionError(null);
-    try {
-      await deleteSportCheckin(c.id);
-      window.dispatchEvent(
-        new CustomEvent(SPORT_CHECKIN_REMOVED, { detail: { id: c.id, checkin: c } }),
-      );
-      // 等删除确认框占的那层历史退掉再往回走，不然会一次退两页（删除请求回来时它一般早就退完了）
-      afterConfirm(back);
-    } catch (err) {
-      setActionError(
-        err instanceof TypeError
-          ? "网络连接不上，没有删掉。请检查网络后再试。"
-          : err instanceof Error
-            ? err.message
-            : String(err),
-      );
-    } finally {
-      setBusy(false);
-    }
+    await deleteSportCheckin(c.id);
+    window.dispatchEvent(
+      new CustomEvent(SPORT_CHECKIN_REMOVED, { detail: { id: c.id, checkin: c } }),
+    );
   }
 
   if (!current) {
@@ -152,15 +135,10 @@ export function SportDetail({ uid, date, id }: { uid: string; date: string; id: 
   /** 只有自己的打卡有「编辑」「删除」；别人的只能看和写评价 */
   const actions = self ? (
     <>
-      <Button
-        variant="secondary"
-        icon="edit"
-        disabled={busy}
-        onClick={() => openSportCheckinEdit(c)}
-      >
+      <Button variant="secondary" icon="edit" onClick={() => openSportCheckinEdit(c)}>
         编辑
       </Button>
-      <Button variant="secondary" icon="trash" disabled={busy} onClick={() => setAskRemove(true)}>
+      <Button variant="secondary" icon="trash" onClick={() => setAskRemove(true)}>
         删除
       </Button>
     </>
@@ -226,12 +204,6 @@ export function SportDetail({ uid, date, id }: { uid: string; date: string; id: 
       ) : actions ? (
         <div className="flex flex-wrap gap-2">{actions}</div>
       ) : null}
-      {actionError ? (
-        <div className="mt-3">
-          <Notice tone="error">{actionError}</Notice>
-        </div>
-      ) : null}
-
       {/* 这一条的评价区：和某一餐的评价一样，写在这里的就是对这一次运动的评价 */}
       <div className="mt-4">
         <Comments
@@ -248,9 +220,12 @@ export function SportDetail({ uid, date, id }: { uid: string; date: string; id: 
 
       {askRemove ? (
         <ConfirmDialog
-          title="删除这条打卡？"
-          message={`确定删除「${s.name}」这条打卡？删除后无法恢复。`}
-          onConfirm={() => void doRemove(c)}
+          title="删除这条运动打卡？"
+          message="删除后无法恢复。"
+          subject={s.name}
+          onConfirm={() => doRemove(c)}
+          // 回到来的那一页：确认面板会等它占的历史层退掉再走，不会一次退两页
+          onDone={back}
           onClose={() => setAskRemove(false)}
         />
       ) : null}
