@@ -77,6 +77,8 @@ export function Day({ date }: { date?: string | undefined }) {
   const today = dayKey();
   const day = date ?? today;
   const mine = useMemo(() => entries.filter((e) => e.date === day), [entries, day]);
+  // 日历上饮食的红点：有饮食记录的每一天
+  const dietMarks = useMemo(() => new Set(entries.map((e) => e.date)), [entries]);
   const totals = useMemo(() => dayTotals(entries, day), [entries, day]);
   const { cloud } = useApp();
   // 手机端欢迎区：头像 + 按昵称/用户名的问候
@@ -126,7 +128,12 @@ export function Day({ date }: { date?: string | undefined }) {
       </div>
 
       {/* 紧凑日期切换行：箭头 + 回到今天 + 日历选择 */}
-      <DateNav date={day} today={today} hrefFor={(d) => href({ name: "day", date: d })} />
+      <DateNav
+        date={day}
+        today={today}
+        dietMarks={dietMarks}
+        hrefFor={(d) => href({ name: "day", date: d })}
+      />
 
       <section className="card flex flex-col items-center gap-6 sm:flex-row sm:gap-8">
         <Ring value={totals.kcal} goal={goals.kcal} />

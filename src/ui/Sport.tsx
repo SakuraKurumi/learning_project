@@ -2,17 +2,16 @@
  * 运动打卡页：我今天的打卡、我的一周、本月统计、我的记录。
  * 前三块在手机第一屏里看得完；数据一次请求拿回，自己打卡或删除后就地更新，不再查。
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   deleteSportCheckin,
   fetchMySport,
-  fetchMySportDates,
   fetchSportPhoto,
   type MySport,
   type SportCheckin,
 } from "../cloud/sport";
 import { addDays, dayKey, formatDay, weekDays, weekStart as mondayOf } from "../data/dates";
-import { MonthCalendar } from "./DateNav";
+import { CalendarChip } from "./DateNav";
 import { Lightbox, useLightbox } from "./Lightbox";
 import { go, href } from "./router";
 import { ConfirmDialog } from "./Confirm";
@@ -274,9 +273,11 @@ function CheckinRow({
 }
 
 export function Sport() {
-  const { cloud } = useApp();
+  const { cloud, entries } = useApp();
   // 离线模式固定一个 uid，详情页用它识别「都是我的」
   const uid = cloud.user?.uid ?? (cloud.localMode ? "local" : undefined);
+  // 日历上饮食的红点：有饮食记录的每一天
+  const dietMarks = useMemo(() => new Set(entries.map((e) => e.date)), [entries]);
   const today = dayKey();
   const month = today.slice(0, 7);
   const [weekOffset, setWeekOffsetState] = useState(view.weekOffset);
@@ -293,9 +294,6 @@ export function Sport() {
   const [toast, setToast] = useState<{ text: string; tone: "info" | "error" } | null>(null);
   /** 点了垃圾桶、正在等确认的那一条 */
   const [askRemove, setAskRemove] = useState<SportCheckin | null>(null);
-  /** 日历：默认收起，展开时才取打卡日期集合 */
-  const [calOpen, setCalOpen] = useState(false);
-  const [marks, setMarks] = useState<Set<string> | null>(null);
   /** 正在点开的大图：src 为 null 表示还在取 */
   const [big, setBig] = useState<{ id: string; src: string | null } | null>(null);
   const lb = useLightbox();
@@ -589,15 +587,25 @@ export function Sport() {
   return (
     <>
       <PageTitle title="运动打卡" subtitle={formatDay(today)}>
-        <Button
-          variant="ghost"
-          icon="retry"
-          busy={refreshing}
-          onClick={() => void load(true)}
-          aria-label="刷新运动记录"
-        >
-          刷新
-        </Button>
+        <div className="flex items-center gap-1">
+          <CalendarChip
+            month={today.slice(0, 7)}
+            dietMarks={dietMarks}
+            max={today}
+            onPick={(d) => {
+              location.hash = href({ name: "day", date: d });
+            }}
+          />
+          <Button
+            variant="ghost"
+            icon="retry"
+            busy={refreshing}
+            onClick={() => void load(true)}
+            aria-label="刷新运动记录"
+          >
+            刷新
+          </Button>
+        </div>
       </PageTitle>
 
       {error ? (
@@ -756,48 +764,6 @@ export function Sport() {
                 </li>
               ))}
             </ul>
-          ) : null}
-        </section>
-
-        {/* 3.5 日历：点开展开整月，有打卡的日子标色，点某天跳到那天的记录 */}
-        <section className="card grid gap-3">
-          <button
-            type="button"
-            className="flex items-center justify-between"
-            aria-expanded={calOpen}
-            onClick={() => {
-              const next = !calOpen;
-              setCalOpen(next);
-              if (next) {
-                // 每次展开都重新取一次日期集合（登录 1 次轻量查询，离线读本机），保证标色是最新的
-                setMarks(null);
-                fetchMySportDates()
-                  .then((set) => setMarks(set))
-                  .catch(() => setMarks(new Set()));
-              }
-            }}
-          >
-            <h2 className="font-semibold">日历</h2>
-            <Icon
-              name="down"
-              className={`size-4 text-stone-400 transition-transform ${calOpen ? "rotate-180" : ""}`}
-            />
-          </button>
-          {calOpen ? (
-            marks ? (
-              <MonthCalendar
-                month={today.slice(0, 7)}
-                marks={marks}
-                max={today}
-                onPick={(d) => {
-                  location.hash = href({ name: "day", date: d });
-                }}
-              />
-            ) : (
-              <div className="grid place-items-center py-4 text-stone-400">
-                <Spinner className="size-5" />
-              </div>
-            )
           ) : null}
         </section>
 

@@ -1,7 +1,78 @@
 /** 日期导航行：‹ 日期 › 箭头 + 回到今天 + 日历选择图标（弹出原生日历）。 */
 import { useRef, useState } from "react";
 import { addDays, dayKey, parseDay, relativeDay } from "../data/dates";
+import { fetchMySportDates } from "../cloud/sport";
 import { Icon } from "./kit";
+
+/** 运动打卡日期集合的小缓存：5 分钟内反复开关日历不重复取。 */
+let sportDatesCache: { at: number; dates: Set<string> } | null = null;
+async function loadSportDates(): Promise<Set<string>> {
+  if (sportDatesCache && Date.now() - sportDatesCache.at < 5 * 60_000) return sportDatesCache.dates;
+  const dates = await fetchMySportDates();
+  sportDatesCache = { at: Date.now(), dates };
+  return dates;
+}
+
+/**
+ * 统一的日历按钮（所有页面同一逻辑）：品牌色小按钮，点开弹出整月月历——
+ * 有饮食记录的日子红点、有运动打卡的日子绿点、都有就两个点；点某天回调 onPick（各页面自己决定跳哪）。
+ * 运动日期在这里统一取（5 分钟缓存），页面只需要给饮食日期。
+ */
+export function CalendarChip({
+  month,
+  dietMarks,
+  max,
+  onPick,
+}: {
+  /** 初始展示的月份（YYYY-MM）。 */
+  month: string;
+  /** 有饮食记录的日期集合（红点）。 */
+  dietMarks: Set<string>;
+  /** 允许点的最晚日期，通常传今天。 */
+  max?: string | undefined;
+  /** 选完日期的跳转。 */
+  onPick: (date: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [sport, setSport] = useState<Set<string> | null>(null);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          setOpen(true);
+          loadSportDates()
+            .then((dates) => setSport(dates))
+            .catch(() => setSport(new Set()));
+        }}
+        className="flex items-center gap-1.5 rounded-lg bg-brand-700 px-2.5 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-brand-600 dark:bg-brand-500 dark:text-stone-950 dark:hover:bg-brand-400"
+        aria-label="打开日历选择日期"
+      >
+        <Icon name="calendar" className="size-4" />
+        日历
+      </button>
+      {open ? (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-stone-950/50 p-4"
+          onClick={() => setOpen(false)}
+        >
+          <div className="card w-full max-w-xs p-4" onClick={(e) => e.stopPropagation()}>
+            <MonthCalendar
+              month={month}
+              dietMarks={dietMarks}
+              sportMarks={sport ?? new Set()}
+              max={max}
+              onPick={(d) => {
+                setOpen(false);
+                onPick(d);
+              }}
+            />
+          </div>
+        </div>
+      ) : null}
+    </>
+  );
+}
 
 /** 共享：品牌色日历按钮 + 隐藏 date input（点开原生日历，选完回调 onPick）。 */
 export function CalendarButton({
@@ -71,10 +142,13 @@ export function CalendarButton({
 export function DateNav({
   date,
   today,
+  dietMarks,
   hrefFor,
 }: {
   date: string;
   today: string;
+  /** 有饮食记录的日期集合：给了就用统一弹窗月历（红点饮食/绿点运动），不给保持原生日历。 */
+  dietMarks?: Set<string>;
   /** 给定某个日期，返回跳转链接。 */
   hrefFor: (date: string) => string;
 }) {
@@ -109,28 +183,40 @@ export function DateNav({
             回到今天
           </a>
         ) : null}
-        <CalendarButton date={date} max={today} onPick={(v) => (location.hash = hrefFor(v))} />
+        {dietMarks ? (
+          <CalendarChip
+            month={date.slice(0, 7)}
+            dietMarks={dietMarks}
+            max={today}
+            onPick={(v) => (location.hash = hrefFor(v))}
+          />
+        ) : (
+          <CalendarButton date={date} max={today} onPick={(v) => (location.hash = hrefFor(v))} />
+        )}
       </div>
     </div>
   );
 }
 
 /**
- * 月历：周一开头的整月网格。有打卡的日子整格染色 + 圆点，点某天跳到那一天；
- * 未来的日子置灰不可点；‹ › 自由翻月。
+ * 月历：周一开头的整月网格。有饮食记录的日子红点、有运动打卡的日子绿点、都有就两个点；
+ * 点某天跳到那一天；未来的日子置灰不可点；‹ › 自由翻月。
  */
 export function MonthCalendar({
   month,
-  marks,
+  dietMarks,
+  sportMarks,
   max,
   onPick,
 }: {
   /** 初始展示的月份（YYYY-MM）。 */
   month: string;
-  /** 有打卡的日期集合（YYYY-MM-DD）。 */
-  marks: Set<string>;
+  /** 有饮食记录的日期集合（红点）。 */
+  dietMarks: Set<string>;
+  /** 有运动打卡的日期集合（绿点）。 */
+  sportMarks: Set<string>;
   /** 允许点的最晚日期（YYYY-MM-DD），一般传今天；不给 = 都可点。 */
-  max?: string;
+  max?: string | undefined;
   /** 点了某天的跳转。 */
   onPick: (date: string) => void;
 }) {
@@ -191,7 +277,8 @@ export function MonthCalendar({
             );
           }
           const future = max ? d > max : false;
-          const marked = marks.has(d);
+          const hasDiet = dietMarks.has(d);
+          const hasSport = sportMarks.has(d);
           return (
             <button
               key={d}
@@ -203,15 +290,14 @@ export function MonthCalendar({
                 future
                   ? "cursor-not-allowed text-stone-300 dark:text-stone-700"
                   : "text-stone-700 hover:bg-stone-200 dark:text-stone-200 dark:hover:bg-stone-800"
-              } ${
-                marked
-                  ? "bg-brand-50 font-semibold text-brand-800 dark:bg-brand-900/40 dark:text-brand-200"
-                  : ""
               } ${d === today ? "ring-1 ring-brand-500" : ""}`}
             >
               {Number(d.slice(-2))}
-              {marked ? (
-                <span className="absolute bottom-0.5 size-1 rounded-full bg-brand-600 dark:bg-brand-400" />
+              {hasDiet || hasSport ? (
+                <span className="absolute bottom-0.5 flex gap-0.5">
+                  {hasDiet ? <span className="size-1 rounded-full bg-red-500" /> : null}
+                  {hasSport ? <span className="size-1 rounded-full bg-green-500" /> : null}
+                </span>
               ) : null}
             </button>
           );
