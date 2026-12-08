@@ -1,5 +1,5 @@
 /** 群友动态：公开用户的饮食记录和运动打卡按时间混排（默认最近 30 天，新→旧；可按人/按日期/按类型筛选）。 */
-import { type ReactNode, useEffect, useReducer, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import * as tcb from "../cloud/tcb";
 import {
   type SportCheckin,
@@ -10,7 +10,7 @@ import {
 } from "../cloud/sport";
 import { dayKey } from "../data/dates";
 import { Button, Icon, type IconName, PageTitle, Spinner } from "./kit";
-import { CalendarButton } from "./DateNav";
+import { CalendarChip } from "./DateNav";
 import { go } from "./router";
 import { SPORT_CHECKIN_ADDED, SPORT_CHECKIN_REMOVED, SPORT_CHECKIN_UPDATED } from "./SportSheet";
 import { sportOf } from "./sports";
@@ -624,9 +624,11 @@ export function invalidateFeedCache() {
 }
 
 export function Feed() {
-  const { cloud } = useApp();
+  const { cloud, entries } = useApp();
   // 离线模式动态 = 自己的本机记录流
   const uid = cloud.user?.uid ?? (cloud.localMode ? "local" : undefined);
+  // 日历上饮食的红点：有饮食记录的每一天
+  const dietMarks = useMemo(() => new Set(entries.map((e) => e.date)), [entries]);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   /** 筛选：只看某人 / 只看某天 / 只看哪一类（可组合）；uid、date 为 null = 不筛选。 */
@@ -991,7 +993,12 @@ export function Feed() {
       <div className="card mb-3 grid gap-2 p-3">
         <div className="flex flex-wrap items-center gap-2">
           <PersonPicker people={people ?? []} value={filterUid} onChange={setFilterUid} />
-          <CalendarButton date={filterDate ?? today} max={today} onPick={(v) => setFilterDate(v)} />
+          <CalendarChip
+            month={(filterDate ?? today).slice(0, 7)}
+            dietMarks={dietMarks}
+            max={today}
+            onPick={(v) => setFilterDate(v)}
+          />
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <KindPicker value={kind} onChange={setKind} />
