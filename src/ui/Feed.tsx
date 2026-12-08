@@ -160,8 +160,8 @@ type FeedKind = "all" | "diet" | "sport";
 type DataKind = "diet" | "sport";
 /** 榜单看哪一个 */
 type BoardTab = "diet" | "sport";
-/** 榜单收起时先显示前几名（项目负责人 2026-12-07 定：前 8 名） */
-const BOARD_TOP = 8;
+/** 榜单收起时先显示前几名（项目负责人 2026-12-08 改回前 3 名；点「展开全部」才看完整名单和柱状图） */
+const BOARD_TOP = 3;
 /** 混排后的一行：某一餐，或某一次运动打卡 */
 type FeedRow =
   | { kind: "diet"; key: string; time: number; item: tcb.FeedItem }
