@@ -209,15 +209,15 @@ export function Settings() {
           </Button>
           <Button
             variant="ghost"
-            onClick={() =>
-              // 清除后表单仍是「自定义接口」这一种，方便直接点预设重新填
-              void llm.clear().then(() => {
-                llm.toggleCustom(true);
-                setSaved("已清除设置。");
-              })
-            }
+            onClick={() => {
+              // 「恢复默认」：清掉现在填的，直接套默认豆包并保存（不用再手动点预设、再点保存）
+              const def = VENDOR_PRESETS.find((p) => p.id === "doubao-proxy") ?? VENDOR_PRESETS[0];
+              if (!def) return;
+              applyPreset(def);
+              void save().then(() => setSaved("已恢复默认豆包。"));
+            }}
           >
-            清除配置
+            恢复默认
           </Button>
           {saved ? (
             <span className="text-sm text-stone-600 dark:text-stone-300">{saved}</span>
