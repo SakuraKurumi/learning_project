@@ -228,7 +228,7 @@ function KindPicker({ value, onChange }: { value: FeedKind; onChange: (k: FeedKi
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className="flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white py-2 pr-8 pl-2.5 text-sm text-stone-900 outline-none transition-colors duration-150 hover:border-stone-400 focus:border-brand-500 dark:border-white/15 dark:bg-[#17171a] dark:text-stone-100"
+        className="flex w-28 items-center gap-1.5 rounded-xl border border-stone-300 bg-white py-2 pr-9 pl-2.5 text-sm text-stone-900 outline-none transition-colors duration-150 hover:border-stone-400 focus:border-brand-500 dark:border-white/15 dark:bg-[#17171a] dark:text-stone-100 sm:w-36"
         aria-expanded={open}
         aria-label="看哪一类动态"
       >
