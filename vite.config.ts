@@ -24,7 +24,9 @@ export const CSP = [
   "script-src 'self'",
   "style-src 'self'",
   "connect-src 'self' https: http://localhost:* http://127.0.0.1:* data: blob:",
-  "img-src 'self' blob: data:",
+  // img 要放行 https：照片仓库在网关域名上（tcloudbasegateway.com），
+  // 不放行的话页面里所有仓库照片都会被浏览器静默拦下（2026-12-08 修的线上问题）
+  "img-src 'self' blob: data: https:",
   "media-src 'self' blob:",
   "manifest-src 'self'",
   "base-uri 'none'",
