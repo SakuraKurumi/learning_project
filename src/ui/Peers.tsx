@@ -200,6 +200,10 @@ function feedbackTarget(entryId: string, entries: Entry[]): string {
   return `${MEAL_LABELS[entry.mealType] ?? "一餐"}「${entry.title}」`;
 }
 
+/** 这条评价是不是挂在某一次运动打卡上（entry_id = 'sport:' + 打卡 id）；是就返回打卡 id。 */
+const sportIdOf = (entryId: string): string | null =>
+  entryId.startsWith("sport:") ? entryId.slice(6) : null;
+
 /** 收到的评价：列出别人对我记录的评价，打开即标记已读。 */
 function FeedbackList() {
   const { cloud, entries } = useApp();
@@ -254,7 +258,11 @@ function FeedbackList() {
               <span className="text-stone-500 dark:text-stone-400">
                 {" "}
                 评价了 {relativeDay(c.dateKey, dayKey())} 的
-                {c.entryId ? feedbackTarget(c.entryId, entries) : "记录"}
+                {c.entryId
+                  ? sportIdOf(c.entryId)
+                    ? "运动打卡"
+                    : feedbackTarget(c.entryId, entries)
+                  : "记录"}
               </span>
             </div>
             <p className="mt-0.5 text-sm text-stone-700 dark:text-stone-200">{c.body}</p>
@@ -266,7 +274,7 @@ function FeedbackList() {
                 onClick={() => {
                   if (!uid) return;
                   if (c.entryId) {
-                    // 新评价挂在某一餐上：直达那一餐，并进入回复状态
+                    // 新评价挂在某一餐或某一次运动上：直达那一条，并进入回复状态
                     pendingReply = {
                       rootId: c.parentId ?? c.id,
                       scrollId: c.id,
@@ -275,7 +283,9 @@ function FeedbackList() {
                       dateKey: c.dateKey,
                       entryId: c.entryId,
                     };
-                    go({ name: "entry", uid, date: c.dateKey, id: c.entryId });
+                    const sportId = sportIdOf(c.entryId);
+                    if (sportId) go({ name: "sportEntry", uid, date: c.dateKey, id: sportId });
+                    else go({ name: "entry", uid, date: c.dateKey, id: c.entryId });
                   } else {
                     // 旧评价是按天存的，只能看
                     go({ name: "peers", uid, date: c.dateKey });
