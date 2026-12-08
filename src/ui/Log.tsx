@@ -113,7 +113,9 @@ async function estimate(settings: LlmSettings, input: MealInput, from: EntrySour
         mealType: a.mealType,
         date: store.draft?.date ?? day,
         items: a.items,
-        notes: a.notes,
+        // 备注 = 用户在「备注（可选）」框里自己敲的字（拍照识别才有这个框）；
+        // AI 生成的描述不再当备注（2026-12-08 项目负责人定：动态里的备注就发框里的，没写就不显示）
+        notes: from === "photo" && input.text?.trim() ? input.text.trim() : undefined,
         confidence: a.confidence,
       },
     });
@@ -605,7 +607,7 @@ export function Log({ date }: { date?: string | undefined }) {
               )}
               <input
                 className="input"
-                placeholder="补充说明（可选）"
+                placeholder="备注（可选）"
                 value={text}
                 onChange={(e) => setLog({ text: e.target.value })}
               />
