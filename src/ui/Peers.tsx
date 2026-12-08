@@ -654,6 +654,9 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
 /**
  * 评价区。给了 entryId = 「这一条的评价区」：只列这一条的评价（某一餐，或某一次运动打卡），输入框写的就是对这一条的评价。
  * 不给 = 当天页底部按天的内容：「催记录」提醒（可回复）和改版前的旧评价（只看不回复），没有输入框。
+ *
+ * 这一条的主人自己也能写评价（像 QQ 动态可以给自己写评论，项目负责人 2026-12-08 定）。
+ * 自己写的评价不会变成提醒：未读红点和「收到的评价」本来就只数、只列别人写的（author_uid ≠ 自己），不用另外处理。
  */
 export function Comments({
   targetUid,
@@ -667,13 +670,14 @@ export function Comments({
   dateKey: string;
   entryId?: string | undefined;
   hasEntries: boolean;
-  selfView?: boolean;
-  /** 还没有评价时的那句话；不给就用默认的（写给某一餐的）。 */
+  selfView?: boolean | undefined;
+  /** 还没有评价时的那句话；不给就用默认的（写给某一餐的）。看自己的记录时不用这句，换成写给自己的。 */
   emptyText?: string | undefined;
 }) {
   const { cloud } = useApp();
   const entryMode = !!entryId;
-  const canInteract = !selfView;
+  // 这一条的评价区谁都能写（包括主人自己）；按天的那块自己看自己时不能操作（没人催自己记录）
+  const canInteract = entryMode || !selfView;
   const [items, setItems] = useState<tcb.PublicComment[] | null>(null);
   const [text, setText] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
@@ -816,9 +820,11 @@ export function Comments({
         placeholder={
           replyTo
             ? `回复 ${replyTo.name}…`
-            : hasEntries
-              ? "写一句评价，会提醒对方来看"
-              : "提醒 TA 记一下今天吃了什么…"
+            : selfView
+              ? "自己也写一句，比如记录一下当时的感受"
+              : hasEntries
+                ? "写一句评价，会提醒对方来看"
+                : "提醒 TA 记一下今天吃了什么…"
         }
         value={text}
         maxLength={200}
@@ -851,7 +857,9 @@ export function Comments({
         >
           <Icon name="image" />
         </Button>
-        <span className="flex-1 text-xs text-stone-400">{error ?? "对方会收到提醒"}</span>
+        <span className="flex-1 text-xs text-stone-400">
+          {error ?? (selfView ? "自己写的，不会给自己发提醒" : "对方会收到提醒")}
+        </span>
         <Button busy={busy} disabled={!text.trim()} icon="send" onClick={() => void send()}>
           发送
         </Button>
@@ -948,7 +956,7 @@ export function Comments({
     </li>
   );
 
-  // 没有输入框可显示错误时（自己看自己的评价、当天的只读区），读取失败单独提示
+  // 没有输入框可显示错误时（自己看自己那一天、按天只看的那块），读取失败单独提示
   const composerVisible = replyTo ? true : entryMode && canInteract;
 
   if (!entryMode) {
@@ -997,7 +1005,7 @@ export function Comments({
         ) : (
           <p className="text-sm text-stone-500 dark:text-stone-400">
             {selfView
-              ? "别人给你的评价会显示在这里（自己不能评价自己）。"
+              ? "还没有评价。自己也可以先写一句，不会给自己发提醒。"
               : (emptyText ?? "还没有评价。夸夸TA这餐吃得不错，或者提醒一句少吃点零食。")}
           </p>
         )}
