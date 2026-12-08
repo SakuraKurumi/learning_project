@@ -181,6 +181,19 @@ export async function fetchMySport(
   };
 }
 
+/** 我的运动打卡日期集合（运动页月历标色用；离线走本机，登录一次轻量查询只取日期列）。 */
+export async function fetchMySportDates(): Promise<Set<string>> {
+  if (localModeEnabled()) return new Set((await allSport()).map((r) => r.dateKey));
+  const me = cloudUser();
+  if (!me) return new Set();
+  const res = await authedFetch(
+    `/v1/rdb/rest/sport_checkins?uid=eq.${encodeURIComponent(me.uid)}&select=date_key`,
+  );
+  if (!res.ok) throw new Error(`读取运动日期失败（HTTP ${res.status}）`);
+  const rows = (await res.json().catch(() => [])) as Array<{ date_key: string }>;
+  return new Set(rows.map((r) => r.date_key));
+}
+
 /** 动态里的一条运动打卡：谁、什么运动、什么时候、备注、缩略图、评价数。 */
 export interface SportFeedItem {
   uid: string;

@@ -6,13 +6,15 @@ import { useEffect, useRef, useState } from "react";
 import {
   deleteSportCheckin,
   fetchMySport,
+  fetchMySportDates,
   fetchSportPhoto,
   type MySport,
   type SportCheckin,
 } from "../cloud/sport";
 import { addDays, dayKey, formatDay, weekDays, weekStart as mondayOf } from "../data/dates";
+import { MonthCalendar } from "./DateNav";
 import { Lightbox, useLightbox } from "./Lightbox";
-import { go } from "./router";
+import { go, href } from "./router";
 import { ConfirmDialog } from "./Confirm";
 import {
   SPORT_CHECKIN_ADDED,
@@ -291,6 +293,9 @@ export function Sport() {
   const [toast, setToast] = useState<{ text: string; tone: "info" | "error" } | null>(null);
   /** 点了垃圾桶、正在等确认的那一条 */
   const [askRemove, setAskRemove] = useState<SportCheckin | null>(null);
+  /** 日历：默认收起，展开时才取打卡日期集合 */
+  const [calOpen, setCalOpen] = useState(false);
+  const [marks, setMarks] = useState<Set<string> | null>(null);
   /** 正在点开的大图：src 为 null 表示还在取 */
   const [big, setBig] = useState<{ id: string; src: string | null } | null>(null);
   const lb = useLightbox();
@@ -751,6 +756,48 @@ export function Sport() {
                 </li>
               ))}
             </ul>
+          ) : null}
+        </section>
+
+        {/* 3.5 日历：点开展开整月，有打卡的日子标色，点某天跳到那天的记录 */}
+        <section className="card grid gap-3">
+          <button
+            type="button"
+            className="flex items-center justify-between"
+            aria-expanded={calOpen}
+            onClick={() => {
+              const next = !calOpen;
+              setCalOpen(next);
+              if (next) {
+                // 每次展开都重新取一次日期集合（登录 1 次轻量查询，离线读本机），保证标色是最新的
+                setMarks(null);
+                fetchMySportDates()
+                  .then((set) => setMarks(set))
+                  .catch(() => setMarks(new Set()));
+              }
+            }}
+          >
+            <h2 className="font-semibold">日历</h2>
+            <Icon
+              name="down"
+              className={`size-4 text-stone-400 transition-transform ${calOpen ? "rotate-180" : ""}`}
+            />
+          </button>
+          {calOpen ? (
+            marks ? (
+              <MonthCalendar
+                month={today.slice(0, 7)}
+                marks={marks}
+                max={today}
+                onPick={(d) => {
+                  location.hash = href({ name: "day", date: d });
+                }}
+              />
+            ) : (
+              <div className="grid place-items-center py-4 text-stone-400">
+                <Spinner className="size-5" />
+              </div>
+            )
           ) : null}
         </section>
 

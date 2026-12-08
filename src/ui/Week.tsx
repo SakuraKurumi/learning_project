@@ -1,9 +1,9 @@
 /** The week: calories per day against the goal, averages, streak. */
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { addDays, dayKey, formatDay, parseDay, weekStart } from "../data/dates";
 import { streak, weekSummary } from "../data/stats";
 import { Button, Icon, type IconName, MacroLine, PageTitle } from "./kit";
-import { CalendarButton, MonthCalendar } from "./DateNav";
+import { MonthCalendar } from "./DateNav";
 import { go, href } from "./router";
 import { useApp } from "./state";
 
@@ -96,16 +96,22 @@ export function Week({ date }: { date?: string | undefined }) {
   const pct = (kcal: number) => (kcal / max) * 100;
   const diff = Math.round(week.average.kcal - goals.kcal);
   const streakDays = streak(entries, today);
+  /** 顶部「日历」按钮弹出的整月月历 */
+  const [calOpen, setCalOpen] = useState(false);
 
   return (
     <>
       <PageTitle title={thisWeek ? "本周" : "周统计"} subtitle={range}>
         <div className="flex items-center gap-1">
-          <CalendarButton
-            date={start}
-            max={today}
-            onPick={(v) => (location.hash = href({ name: "week", date: v }))}
-          />
+          <button
+            type="button"
+            onClick={() => setCalOpen(true)}
+            className="flex items-center gap-1.5 rounded-lg bg-brand-700 px-2.5 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-brand-600 dark:bg-brand-500 dark:text-stone-950 dark:hover:bg-brand-400"
+            aria-label="打开日历选择日期"
+          >
+            <Icon name="calendar" className="size-4" />
+            日历
+          </button>
           <a
             className="rounded-lg p-2 hover:bg-stone-200 dark:hover:bg-stone-800"
             href={href({ name: "week", date: addDays(start, -7) })}
@@ -281,19 +287,6 @@ export function Week({ date }: { date?: string | undefined }) {
         </ul>
       </section>
 
-      {/* 月历：有记录的日子标色，点某天跳到那天的记录（key 跟着当前周走，翻周时日历也换月） */}
-      <section className="card mt-4" aria-label="日历">
-        <MonthCalendar
-          key={start}
-          month={start.slice(0, 7)}
-          marks={marks}
-          max={today}
-          onPick={(d) => {
-            location.hash = href({ name: "day", date: d });
-          }}
-        />
-      </section>
-
       <div className="mt-5 flex justify-center">
         <Button
           variant="secondary"
@@ -309,6 +302,26 @@ export function Week({ date }: { date?: string | undefined }) {
           让 AI 教练分析本周饮食
         </Button>
       </div>
+
+      {/* 顶部「日历」按钮弹出的整月月历：有记录的日子标色，点某天跳到那天的记录 */}
+      {calOpen ? (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-stone-950/50 p-4"
+          onClick={() => setCalOpen(false)}
+        >
+          <div className="card w-full max-w-xs p-4" onClick={(e) => e.stopPropagation()}>
+            <MonthCalendar
+              month={start.slice(0, 7)}
+              marks={marks}
+              max={today}
+              onPick={(d) => {
+                setCalOpen(false);
+                location.hash = href({ name: "day", date: d });
+              }}
+            />
+          </div>
+        </div>
+      ) : null}
     </>
   );
 }
