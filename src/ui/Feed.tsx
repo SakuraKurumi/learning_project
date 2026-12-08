@@ -440,14 +440,35 @@ function SportCard({ f }: { f: SportFeedItem }) {
         </div>
       </div>
       {f.note ? <div className="break-words text-sm font-medium">{f.note}</div> : null}
-      {f.thumb ? (
-        <img
-          src={f.thumb}
-          alt=""
-          loading="lazy"
-          className="max-h-44 w-full rounded-lg object-cover"
-        />
-      ) : null}
+      {(() => {
+        // 第 1 张用 photo（和饮食卡片同一排版）；photo 没有的老数据退回 thumb；同一张图只显示一次
+        const photos = [...new Set([f.photo ?? f.thumb, ...f.photos].filter(Boolean) as string[])];
+        if (photos.length === 0) return null;
+        // 朋友圈式自适应网格：1 张全宽大图，2 张两列方图，3 张以上三列方图
+        if (photos.length === 1) {
+          return (
+            <img
+              src={photos[0]}
+              alt=""
+              loading="lazy"
+              className="max-h-44 w-full rounded-lg object-cover"
+            />
+          );
+        }
+        return (
+          <div className={`grid gap-1.5 ${photos.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
+            {photos.map((p) => (
+              <img
+                key={shortKey(p)}
+                src={p}
+                alt=""
+                loading="lazy"
+                className="aspect-square w-full rounded-lg object-cover"
+              />
+            ))}
+          </div>
+        );
+      })()}
       <CardFooter commentCount={f.commentCount} />
     </button>
   );
@@ -522,6 +543,9 @@ function onSportAdded(e: Event) {
     dateKey: c.dateKey,
     time: c.time,
     thumb: c.thumb,
+    // 打卡事件里带的就是第 1 张的链接（thumb 和 photo 存的是同一个链接），多图从 photos 列来
+    photo: c.thumb,
+    photos: c.photos ?? [],
     commentCount: c.commentCount,
   };
   let changed = false;

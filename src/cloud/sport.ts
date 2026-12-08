@@ -115,6 +115,10 @@ export interface SportFeedItem {
   dateKey: string;
   time: number;
   thumb: string | null;
+  /** 大图（第 1 张）的链接；动态卡片的多图排版用它（没有时退回 thumb） */
+  photo: string | null;
+  /** 附加照片（第 2~9 张）的链接；动态卡片照饮食卡片排多图 */
+  photos: string[];
   commentCount: number;
 }
 
@@ -142,6 +146,8 @@ export async function fetchSportFeed(
     dateKey: (r.date_key as string) ?? "",
     time: Number(r.time ?? 0),
     thumb: (r.thumb as string) ?? null,
+    photo: (r.photo as string) ?? null,
+    photos: Array.isArray(r.photos) ? (r.photos as string[]) : [],
     commentCount: Number(r.comment_count ?? 0),
   }));
 }
