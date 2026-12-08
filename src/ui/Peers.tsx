@@ -1,13 +1,17 @@
-/** 群友页：互相查看公开的饮食记录、互相评价、接收评价提醒。 */
+/** 群友页：互相查看公开的饮食记录和运动打卡、互相评价、接收评价提醒。 */
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { fileToPhotoDataUrl } from "../cloud/avatar";
+import { type SportFeedItem, fetchSportFeed, fetchSportPhoto } from "../cloud/sport";
 import * as tcb from "../cloud/tcb";
 import { dayKey, relativeDay } from "../data/dates";
 import { type Entry, MEAL_TYPES } from "../data/model";
 import { entryTotals } from "../data/stats";
+import { Lightbox, useLightbox } from "./Lightbox";
 import { Button, Icon, MacroLine, Notice, Spinner } from "./kit";
 import { DateNav } from "./DateNav";
 import { href, go } from "./router";
+import { SPORT_CHECKIN_ADDED, SPORT_CHECKIN_REMOVED } from "./SportSheet";
+import { SportBadge, sportOf } from "./sports";
 import { useApp } from "./state";
 
 const MEAL_LABELS = { breakfast: "早餐", lunch: "午餐", dinner: "晚餐", snack: "加餐/零食" };
@@ -29,6 +33,33 @@ let pendingReply: {
 
 /** 评价落款用的昵称：第一次发之前查一次，之后沿用，省掉每次发评价前的那次请求。 */
 let authorNameCache: { uid: string; name: string } | null = null;
+
+/**
+ * 「某人某一天的运动」缓存在模块级（键 = 某人|某天）：从运动详情返回、来回切日期时直接用，不发请求；
+ * 超过 3 分钟再看才重新拉。
+ */
+const SPORT_CACHE_MS = 3 * 60_000;
+const peerSportCache = new Map<string, { items: SportFeedItem[]; at: number }>();
+/** 正在显示的「运动」卡片：我自己打了卡或删了卡时让它们重拉。 */
+const peerSportViews = new Set<() => void>();
+
+function onMySportChanged() {
+  const me = tcb.cloudUser();
+  if (me)
+    for (const key of peerSportCache.keys())
+      if (key.startsWith(`${me.uid}|`)) peerSportCache.delete(key);
+  for (const update of peerSportViews) update();
+}
+// 只挂一个：开发时热更新会重复执行模块，先把上一个模块实例挂的处理函数摘掉，再挂新的
+const sportHookKey = "__diaryPeerSportHook";
+const sportHookHost = window as unknown as { [sportHookKey]?: () => void };
+if (sportHookHost[sportHookKey]) {
+  window.removeEventListener(SPORT_CHECKIN_ADDED, sportHookHost[sportHookKey]);
+  window.removeEventListener(SPORT_CHECKIN_REMOVED, sportHookHost[sportHookKey]);
+}
+sportHookHost[sportHookKey] = onMySportChanged;
+window.addEventListener(SPORT_CHECKIN_ADDED, onMySportChanged);
+window.addEventListener(SPORT_CHECKIN_REMOVED, onMySportChanged);
 
 function fmtTime(iso: string): string {
   const d = new Date(iso);
@@ -54,11 +85,7 @@ export function Peers({ uid, date }: { uid?: string | undefined; date?: string |
           群友的记录只在小圈子内互相可见。登录账号即可互相监督、互相加油；不登录也可以继续记录，数据只存在本机。
         </p>
         <div className="flex flex-wrap items-center justify-center gap-2">
-          <Button
-            onClick={() => window.dispatchEvent(new Event("open-login"))}
-          >
-            去登录
-          </Button>
+          <Button onClick={() => window.dispatchEvent(new Event("open-login"))}>去登录</Button>
           <Button variant="ghost" onClick={() => go({ name: "day" })}>
             先不登录，继续记录
           </Button>
@@ -214,7 +241,10 @@ function FeedbackList() {
   return (
     <div className="card grid gap-3 p-4">
       {items.map((c) => (
-        <div key={c.id} className="flex items-start gap-3 border-b border-stone-100 pb-3 last:border-0 last:pb-0 dark:border-stone-800">
+        <div
+          key={c.id}
+          className="flex items-start gap-3 border-b border-stone-100 pb-3 last:border-0 last:pb-0 dark:border-stone-800"
+        >
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-stone-100 text-sm font-bold text-stone-600 dark:bg-stone-800 dark:text-stone-300">
             {(c.authorName || "友").trim().slice(0, 1)}
           </span>
@@ -222,7 +252,8 @@ function FeedbackList() {
             <div className="text-sm">
               <span className="font-semibold">{c.authorName || "群友"}</span>
               <span className="text-stone-500 dark:text-stone-400">
-                {" "}评价了 {relativeDay(c.dateKey, dayKey())} 的
+                {" "}
+                评价了 {relativeDay(c.dateKey, dayKey())} 的
                 {c.entryId ? feedbackTarget(c.entryId, entries) : "记录"}
               </span>
             </div>
@@ -261,6 +292,135 @@ function FeedbackList() {
   );
 }
 
+/**
+ * 群友某一天记录页里、饮食下面的那张「运动」卡片：这个人这一天打卡的项目、时间、备注、照片缩略图。
+ * 点一行进这一次运动的详情和评价，点照片看大图。这一天没有运动就不显示；未来的日子不去查。
+ */
+function PeerSportCard({ peerUid, date, today }: { peerUid: string; date: string; today: string }) {
+  /** 数据只认「当前这个人、这一天」的：换人换日期时不拿上一天充数 */
+  const key = `${peerUid}|${date}`;
+  const [state, setState] = useState<{ key: string; list: SportFeedItem[] } | null>(() => {
+    const cached = peerSportCache.get(key);
+    return cached ? { key, list: cached.items } : null;
+  });
+  const keyRef = useRef(key);
+  keyRef.current = key;
+  const lb = useLightbox();
+  /** 经 ref 调用：事件回调里用的总是最新的拉取函数 */
+  const loadRef = useRef<() => void>(() => {});
+
+  function load() {
+    fetchSportFeed({ uid: peerUid, date })
+      .then((list) => {
+        peerSportCache.set(key, { items: list, at: Date.now() });
+        if (key === keyRef.current) setState({ key, list });
+      })
+      .catch(() => {
+        // 拉不到就不显示这张卡片，不打扰看饮食
+        if (key === keyRef.current) setState({ key, list: [] });
+      });
+  }
+  loadRef.current = load;
+
+  useEffect(() => {
+    if (date > today) return; // 未来的日子不可能有打卡，不去查
+    const cached = peerSportCache.get(key);
+    if (cached) {
+      setState({ key, list: cached.items });
+      if (Date.now() - cached.at < SPORT_CACHE_MS) return;
+    }
+    loadRef.current();
+  }, [key, date, today]);
+
+  // 我自己打了卡或删了卡：正看的恰好是我这一天，就重拉（缓存已经作废）
+  useEffect(() => {
+    const update = () => {
+      if (tcb.cloudUser()?.uid === peerUid) loadRef.current();
+    };
+    peerSportViews.add(update);
+    return () => {
+      peerSportViews.delete(update);
+    };
+  }, [peerUid]);
+
+  /** 点缩略图看大图：先显示缩略图，大图取回来后换上。 */
+  async function viewPhoto(c: SportFeedItem) {
+    const thumb = c.thumb;
+    if (!thumb) return;
+    lb.open(thumb);
+    try {
+      const photo = await fetchSportPhoto(c.id);
+      if (photo) lb.show(photo);
+    } catch {
+      // 大图取不到就看着缩略图
+    }
+  }
+
+  const list = state?.key === key ? state.list : null;
+  if (!list || list.length === 0) return null;
+
+  return (
+    <>
+      <section className="card mt-4 py-2">
+        <div className="flex items-baseline justify-between pt-2">
+          <h2 className="text-sm font-semibold tracking-wide text-stone-500 uppercase dark:text-stone-400">
+            运动
+          </h2>
+          <span className="text-xs text-stone-400">{list.length} 次</span>
+        </div>
+        <ul className="divide-y divide-stone-100 dark:divide-stone-800">
+          {list.map((c) => {
+            const s = sportOf(c.sport);
+            // 补记的卡：打卡时刻和归属日期不是同一天
+            const backfilled = c.dateKey !== dayKey(new Date(c.time));
+            const d = new Date(c.time);
+            const hm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+            return (
+              <li key={c.id} className="flex items-center gap-3 py-3">
+                <SportBadge code={c.sport} />
+                <button
+                  type="button"
+                  onClick={() => go({ name: "sportEntry", uid: peerUid, date, id: c.id })}
+                  className="min-w-0 flex-1 rounded-lg py-0.5 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+                >
+                  <div className="truncate text-sm font-medium">
+                    {s.name}
+                    {c.commentCount > 0 ? (
+                      <span className="num ml-2 text-xs font-normal text-brand-700 dark:text-brand-300">
+                        {c.commentCount} 条评价
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="truncate text-xs text-stone-500 dark:text-stone-400">
+                    {backfilled ? "补记" : hm}
+                    {c.note ? ` · ${c.note}` : ""}
+                  </div>
+                </button>
+                {c.thumb ? (
+                  <button
+                    type="button"
+                    aria-label={`看${s.name}的大图`}
+                    onClick={() => void viewPhoto(c)}
+                    className="shrink-0 overflow-hidden rounded-lg transition hover:opacity-90"
+                  >
+                    <img
+                      src={c.thumb}
+                      alt=""
+                      loading="lazy"
+                      className="size-11 rounded-lg object-cover"
+                    />
+                  </button>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+      {lb.viewing ? <Lightbox src={lb.viewing} onClose={lb.close} /> : null}
+    </>
+  );
+}
+
 /** 某位群友某天的记录（只读）+ 评价区；看自己的时候可点击条目进编辑页。 */
 function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
   const { cloud } = useApp();
@@ -277,7 +437,8 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
   const info = current?.info ?? null;
   const error = current?.error ?? null;
   const loading = current === null;
-  const [viewing, setViewing] = useState<string | null>(null);
+  /** 餐的照片点开看大图（和运动照片共用一个灯箱） */
+  const lb = useLightbox();
   const today = dayKey();
 
   useEffect(() => {
@@ -333,11 +494,11 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
         </div>
       </div>
 
-        <DateNav
-          date={date}
-          today={today}
-          hrefFor={(d) => href({ name: "peers", uid: peerUid, date: d })}
-        />
+      <DateNav
+        date={date}
+        today={today}
+        hrefFor={(d) => href({ name: "peers", uid: peerUid, date: d })}
+      />
 
       {loading ? (
         <div className="grid place-items-center py-16 text-stone-400">
@@ -383,21 +544,30 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
                           {typeof e.photo === "string" || e.photos?.length ? (
                             <div className="flex w-[104px] shrink-0 flex-wrap gap-1.5">
                               {typeof e.photo === "string" && (
-                                <img
-                                  src={e.photo}
-                                  alt=""
-                                  className="size-11 cursor-zoom-in rounded-lg object-cover"
-                                  onClick={() => setViewing(e.photo as string)}
-                                />
+                                <button
+                                  type="button"
+                                  aria-label="查看大图"
+                                  onClick={() => lb.open(e.photo as string)}
+                                  className="shrink-0 cursor-zoom-in overflow-hidden rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+                                >
+                                  <img
+                                    src={e.photo}
+                                    alt=""
+                                    className="size-11 rounded-lg object-cover"
+                                  />
+                                </button>
                               )}
-                              {(e.photos ?? []).map((p, i) => (
-                                <img
-                                  key={i}
-                                  src={p}
-                                  alt=""
-                                  className="size-11 cursor-zoom-in rounded-lg object-cover"
-                                  onClick={() => setViewing(p)}
-                                />
+                              {/* 同一张图传了两遍只显示一次 */}
+                              {[...new Set(e.photos ?? [])].map((p) => (
+                                <button
+                                  key={p}
+                                  type="button"
+                                  aria-label="查看大图"
+                                  onClick={() => lb.open(p)}
+                                  className="shrink-0 cursor-zoom-in overflow-hidden rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+                                >
+                                  <img src={p} alt="" className="size-11 rounded-lg object-cover" />
+                                </button>
                               ))}
                             </div>
                           ) : null}
@@ -411,7 +581,9 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
                           <div className="grid shrink-0 justify-items-end gap-0.5">
                             <div className="num text-right font-semibold">
                               {Math.round(t.kcal)}
-                              <span className="ml-0.5 text-xs font-normal text-stone-500">千卡</span>
+                              <span className="ml-0.5 text-xs font-normal text-stone-500">
+                                千卡
+                              </span>
                             </div>
                             {/* 评价挂在每一餐上：点进去看和写 */}
                             <button
@@ -444,6 +616,9 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
             })}
           </section>
 
+          {/* 饮食下面的「运动」卡片：这一天没有运动就不显示 */}
+          <PeerSportCard peerUid={peerUid} date={date} today={today} />
+
           {date > today ? (
             <section className="card mt-4 grid gap-1 p-4 text-center text-sm text-stone-500 dark:text-stone-400">
               <p>这天还没到。</p>
@@ -458,21 +633,8 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
             />
           )}
 
-          {viewing ? (
-            <div
-              role="button"
-              tabIndex={0}
-              className="fixed inset-0 z-50 grid cursor-zoom-out place-items-center bg-stone-950/90 p-4"
-              onClick={() => setViewing(null)}
-              onKeyDown={(e) => e.key === "Escape" && setViewing(null)}
-            >
-              <img
-                src={viewing}
-                alt="查看大图"
-                className="max-h-full max-w-full rounded-xl object-contain"
-              />
-            </div>
-          ) : null}
+          {/* 大图灯箱：餐的照片和运动照片共用 */}
+          {lb.viewing ? <Lightbox src={lb.viewing} onClose={lb.close} /> : null}
         </>
       )}
     </>
@@ -642,7 +804,11 @@ export function Comments({
       <textarea
         className="input min-h-16 w-full resize-none py-2"
         placeholder={
-          replyTo ? `回复 ${replyTo.name}…` : hasEntries ? "写一句评价，会提醒对方来看" : "提醒 TA 记一下今天吃了什么…"
+          replyTo
+            ? `回复 ${replyTo.name}…`
+            : hasEntries
+              ? "写一句评价，会提醒对方来看"
+              : "提醒 TA 记一下今天吃了什么…"
         }
         value={text}
         maxLength={200}
@@ -689,7 +855,9 @@ export function Comments({
       <div className="text-sm">
         <span className="font-semibold">{c.authorName || "群友"}</span>
         {isReply && c.body.startsWith("回复 @") ? (
-          <span className="text-stone-500 dark:text-stone-400">{c.body.slice(0, c.body.indexOf("：") + 1)}</span>
+          <span className="text-stone-500 dark:text-stone-400">
+            {c.body.slice(0, c.body.indexOf("：") + 1)}
+          </span>
         ) : null}
         <span className="ml-2 text-xs text-stone-400">{fmtTime(c.createdAt)}</span>
       </div>
@@ -697,11 +865,7 @@ export function Comments({
         {isReply && c.body.startsWith("回复 @") ? c.body.slice(c.body.indexOf("：") + 1) : c.body}
       </p>
       {c.photo ? (
-        <img
-          src={c.photo}
-          alt="评论配图"
-          className="mt-1.5 max-h-44 rounded-lg object-cover"
-        />
+        <img src={c.photo} alt="评论配图" className="mt-1.5 max-h-44 rounded-lg object-cover" />
       ) : null}
       {replyable ? (
         <button
@@ -709,7 +873,12 @@ export function Comments({
           className="mt-1 text-xs text-stone-400 transition hover:text-brand-600"
           onClick={() => {
             const rootId = c.parentId ?? c.id;
-            setReplyTo({ rootId, scrollId: c.id, name: c.authorName || "群友", indirect: !!c.parentId });
+            setReplyTo({
+              rootId,
+              scrollId: c.id,
+              name: c.authorName || "群友",
+              indirect: !!c.parentId,
+            });
           }}
         >
           回复
