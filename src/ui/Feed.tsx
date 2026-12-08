@@ -382,7 +382,7 @@ function BoardRow({
             rank === 1
               ? "text-amber-400"
               : rank === 2
-                ? "text-stone-300"
+                ? "text-stone-400 dark:text-stone-300"
                 : rank === 3
                   ? "text-orange-600"
                   : "text-stone-500 dark:text-stone-500"
