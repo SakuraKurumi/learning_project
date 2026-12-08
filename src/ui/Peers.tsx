@@ -13,6 +13,7 @@ import { dayKey, relativeDay } from "../data/dates";
 import { type Entry, MEAL_TYPES } from "../data/model";
 import { entryTotals } from "../data/stats";
 import { Lightbox, useLightbox } from "./Lightbox";
+import { ConfirmDialog } from "./Confirm";
 import { Button, Icon, MacroLine, Notice, Spinner } from "./kit";
 import { DateNav } from "./DateNav";
 import { href, go } from "./router";
@@ -96,6 +97,37 @@ export function Avatar({ src, name }: { src: string | null; name: string }) {
       {(name || "友").trim().slice(0, 1)}
     </span>
   );
+}
+
+/** 长按头像约半秒触发一次「保存」；短按看大图。长按触发后会吞掉跟来的那次点击。 */
+function useAvatarPress(onLong: () => void, onTap: () => void, enabled: boolean) {
+  const timer = useRef<number | undefined>(undefined);
+  const fired = useRef(false);
+  return {
+    onPointerDown: () => {
+      if (!enabled) return;
+      fired.current = false;
+      window.clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => {
+        fired.current = true;
+        onLong();
+      }, 500);
+    },
+    onPointerUp: () => window.clearTimeout(timer.current),
+    onPointerLeave: () => window.clearTimeout(timer.current),
+    onPointerCancel: () => window.clearTimeout(timer.current),
+    // 手机上长按不弹系统图片菜单
+    onContextMenu: (e: { preventDefault(): void }) => e.preventDefault(),
+    onClick: (e: { preventDefault(): void; stopPropagation(): void }) => {
+      if (fired.current) {
+        e.preventDefault();
+        e.stopPropagation();
+        fired.current = false;
+      } else {
+        onTap();
+      }
+    },
+  };
 }
 
 export function Peers({ uid, date }: { uid?: string | undefined; date?: string | undefined }) {
@@ -504,6 +536,15 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
   }, [info]);
 
   const name = info?.nickname || "群友";
+  /** 点头像看大图；长按头像可以保存 */
+  const avatar = info?.avatar ?? null;
+  const [avatarView, setAvatarView] = useState(false);
+  const [askSave, setAskSave] = useState(false);
+  const avatarPress = useAvatarPress(
+    () => setAskSave(true),
+    () => setAvatarView(true),
+    !!avatar,
+  );
 
   return (
     <>
@@ -515,7 +556,18 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
         >
           <Icon name="left" />
         </a>
-        <Avatar src={info?.avatar ?? null} name={name} />
+        {avatar ? (
+          <button
+            type="button"
+            aria-label="查看头像，长按可保存"
+            className="shrink-0 rounded-full outline-none select-none [-webkit-touch-callout:none] focus-visible:ring-2 focus-visible:ring-brand-500"
+            {...avatarPress}
+          >
+            <img src={avatar} alt="" className="size-10 rounded-full object-cover" />
+          </button>
+        ) : (
+          <Avatar src={null} name={name} />
+        )}
         <div className="min-w-0 flex items-center gap-2">
           <h1 className="truncate text-xl font-bold tracking-tight">
             {self ? "我的记录" : `${name}的记录`}
@@ -670,6 +722,24 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
           {lb.viewing ? <Lightbox src={lb.viewing} onClose={lb.close} /> : null}
         </>
       )}
+
+      {/* 头像大图 */}
+      {avatarView && avatar ? <Lightbox src={avatar} onClose={() => setAvatarView(false)} /> : null}
+      {askSave && avatar ? (
+        <ConfirmDialog
+          title="保存这张头像？"
+          message="会存成一张图片到你的设备。"
+          subject={self ? "我的头像" : `${name} 的头像`}
+          confirmLabel="保存头像"
+          onConfirm={() => {
+            const a = document.createElement("a");
+            a.href = avatar;
+            a.download = `${self ? "我的头像" : `${name}的头像`}.${/data:image\/(\w+)/.exec(avatar)?.[1] ?? "png"}`;
+            a.click();
+          }}
+          onClose={() => setAskSave(false)}
+        />
+      ) : null}
     </>
   );
 }
@@ -831,18 +901,28 @@ export function Comments({
   const roots = (items ?? []).filter((c) => !c.parentId);
   const repliesOf = (id: string) => (items ?? []).filter((c) => c.parentId === id);
 
-  /** 作者头像：有头像显示图片（不再只画首字母圈），没有退回首字母。 */
+  /** 作者头像：有头像显示图片（不再只画首字母圈），没有退回首字母；点一下去 TA 的记录页。 */
   const commentAvatar = (uid: string, name: string, small: boolean) => {
     const src = avatars[uid] ?? null;
     const box = small ? "size-7 text-xs" : "size-9 text-sm";
-    return src ? (
-      <img src={src} alt="" className={`${box} shrink-0 rounded-full object-cover`} />
-    ) : (
-      <span
-        className={`grid ${box} shrink-0 place-items-center rounded-full bg-stone-100 font-bold text-stone-600 dark:bg-stone-800 dark:text-stone-300`}
+    return (
+      <button
+        type="button"
+        aria-label={`看${name || "TA"}的记录`}
+        title="看 TA 的记录"
+        className="shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+        onClick={() => go({ name: "peers", uid })}
       >
-        {(name || "友").trim().slice(0, 1)}
-      </span>
+        {src ? (
+          <img src={src} alt="" className={`${box} rounded-full object-cover`} />
+        ) : (
+          <span
+            className={`grid ${box} place-items-center rounded-full bg-stone-100 font-bold text-stone-600 dark:bg-stone-800 dark:text-stone-300`}
+          >
+            {(name || "友").trim().slice(0, 1)}
+          </span>
+        )}
+      </button>
     );
   };
 
