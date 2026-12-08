@@ -1,5 +1,13 @@
 /** 群友页：互相查看公开的饮食记录和运动打卡、互相评价、接收评价提醒。 */
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent as RMouseEvent,
+  type TouchEvent as RTouchEvent,
+} from "react";
 import { fileToPhotoDataUrl } from "../cloud/avatar";
 import {
   type SportCheckin,
@@ -99,26 +107,58 @@ export function Avatar({ src, name }: { src: string | null; name: string }) {
   );
 }
 
-/** 长按头像约半秒触发一次「保存」；短按看大图。长按触发后会吞掉跟来的那次点击。 */
+/** 长按头像约半秒触发一次「保存」；短按看大图。长按触发后会吞掉跟来的那次点击。
+ *  手机必须走触摸事件：长按时系统的选择/菜单逻辑会发 pointercancel 把指针计时器掐掉，
+ *  touch 系列不会（按住不动就没有 touchcancel）；挪动超过 10px 视为在滚动，取消长按。 */
 function useAvatarPress(onLong: () => void, onTap: () => void, enabled: boolean) {
   const timer = useRef<number | undefined>(undefined);
   const fired = useRef(false);
+  const touch = useRef(false); // 这次按下来自触摸屏：pointer 系列不再重复处理
+  const start = useRef({ x: 0, y: 0 });
+  const arm = () => {
+    if (!enabled) return;
+    fired.current = false;
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      fired.current = true;
+      onLong();
+    }, 500);
+  };
+  const disarm = () => window.clearTimeout(timer.current);
   return {
-    onPointerDown: () => {
-      if (!enabled) return;
-      fired.current = false;
-      window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => {
-        fired.current = true;
-        onLong();
-      }, 500);
+    onTouchStart: (e: RTouchEvent<HTMLButtonElement>) => {
+      touch.current = true;
+      const t = e.touches[0];
+      if (!t) return;
+      start.current = { x: t.clientX, y: t.clientY };
+      arm();
     },
-    onPointerUp: () => window.clearTimeout(timer.current),
-    onPointerLeave: () => window.clearTimeout(timer.current),
-    onPointerCancel: () => window.clearTimeout(timer.current),
+    onTouchMove: (e: RTouchEvent<HTMLButtonElement>) => {
+      const t = e.touches[0];
+      if (!t) return;
+      // 手指挪出 10px = 在滚动页面，取消长按；原地的小抖动不算
+      if (Math.hypot(t.clientX - start.current.x, t.clientY - start.current.y) > 10) disarm();
+    },
+    onTouchEnd: () => disarm(),
+    onTouchCancel: () => disarm(),
+    // 触摸后 pointer 系列会跟着来，touch 标记挡掉；鼠标（电脑）只走这一套
+    onPointerDown: () => {
+      if (touch.current) return;
+      arm();
+    },
+    onPointerUp: () => {
+      if (touch.current) return;
+      disarm();
+    },
+    onPointerLeave: () => {
+      if (touch.current) return;
+      disarm();
+    },
+    onPointerCancel: () => disarm(),
     // 手机上长按不弹系统图片菜单
-    onContextMenu: (e: { preventDefault(): void }) => e.preventDefault(),
-    onClick: (e: { preventDefault(): void; stopPropagation(): void }) => {
+    onContextMenu: (e: RMouseEvent<HTMLButtonElement>) => e.preventDefault(),
+    onClick: (e: RMouseEvent<HTMLButtonElement>) => {
+      touch.current = false;
       if (fired.current) {
         e.preventDefault();
         e.stopPropagation();
