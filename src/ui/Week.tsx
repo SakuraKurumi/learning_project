@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { addDays, dayKey, formatDay, parseDay, weekStart } from "../data/dates";
 import { streak, weekSummary } from "../data/stats";
 import { Button, Icon, type IconName, MacroLine, PageTitle } from "./kit";
-import { CalendarButton } from "./DateNav";
+import { CalendarButton, MonthCalendar } from "./DateNav";
 import { go, href } from "./router";
 import { useApp } from "./state";
 
@@ -80,6 +80,8 @@ export function Week({ date }: { date?: string | undefined }) {
   const today = dayKey();
   const start = weekStart(date ?? today);
   const week = useMemo(() => weekSummary(entries, start, goals), [entries, start, goals]);
+  // 日历上标色的日子：有饮食记录的每一天
+  const marks = useMemo(() => new Set(entries.map((e) => e.date)), [entries]);
   const thisWeek = start === weekStart(today);
   const end = addDays(start, 6);
   // 数字短格式（10.26 – 11.1）：两位数日期也不会把头部挤换行
@@ -277,6 +279,19 @@ export function Week({ date }: { date?: string | undefined }) {
             ),
           )}
         </ul>
+      </section>
+
+      {/* 月历：有记录的日子标色，点某天跳到那天的记录（key 跟着当前周走，翻周时日历也换月） */}
+      <section className="card mt-4" aria-label="日历">
+        <MonthCalendar
+          key={start}
+          month={start.slice(0, 7)}
+          marks={marks}
+          max={today}
+          onPick={(d) => {
+            location.hash = href({ name: "day", date: d });
+          }}
+        />
       </section>
 
       <div className="mt-5 flex justify-center">

@@ -4,6 +4,7 @@ import { fileToPhotoDataUrl } from "../cloud/avatar";
 import {
   type SportCheckin,
   type SportFeedItem,
+  fetchAuthor,
   fetchSportFeed,
   fetchSportPhoto,
 } from "../cloud/sport";
@@ -700,6 +701,8 @@ export function Comments({
   const [items, setItems] = useState<tcb.PublicComment[] | null>(null);
   const [text, setText] = useState("");
   const [photo, setPhoto] = useState<string | null>(null);
+  // 评价作者的头像（uid → 头像）：fetchAuthor 有 3 分钟的名单缓存，不多发请求
+  const [avatars, setAvatars] = useState<Record<string, string | null>>({});
   const [replyTo, setReplyTo] = useState<{
     rootId: string;
     scrollId: string;
@@ -722,6 +725,24 @@ export function Comments({
       alive = false;
     };
   }, [targetUid, dateKey, entryMode, entryId]);
+
+  // 评价列表到了以后把作者们的头像拿回来（每人 3 分钟只查一次名单）
+  useEffect(() => {
+    if (!items?.length) return;
+    let alive = true;
+    const uids = [...new Set(items.map((c) => c.authorUid))];
+    void Promise.all(
+      uids.map(async (u): Promise<[string, string | null]> => {
+        const author = await fetchAuthor(u).catch(() => null);
+        return [u, author?.avatar ?? null];
+      }),
+    ).then((pairs) => {
+      if (alive) setAvatars(Object.fromEntries(pairs));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [items]);
 
   // 从「收到的评价」点回复跳过来：直接进入对该条评论的回复状态
   useEffect(() => {
@@ -809,6 +830,21 @@ export function Comments({
 
   const roots = (items ?? []).filter((c) => !c.parentId);
   const repliesOf = (id: string) => (items ?? []).filter((c) => c.parentId === id);
+
+  /** 作者头像：有头像显示图片（不再只画首字母圈），没有退回首字母。 */
+  const commentAvatar = (uid: string, name: string, small: boolean) => {
+    const src = avatars[uid] ?? null;
+    const box = small ? "size-7 text-xs" : "size-9 text-sm";
+    return src ? (
+      <img src={src} alt="" className={`${box} shrink-0 rounded-full object-cover`} />
+    ) : (
+      <span
+        className={`grid ${box} shrink-0 place-items-center rounded-full bg-stone-100 font-bold text-stone-600 dark:bg-stone-800 dark:text-stone-300`}
+      >
+        {(name || "友").trim().slice(0, 1)}
+      </span>
+    );
+  };
 
   // 评论输入框：非回复时吸底在页面底部；回复时就地出现在目标评论下方
   const composerBody = (
@@ -927,9 +963,7 @@ export function Comments({
       }`}
     >
       <div className="flex items-start gap-3 p-1">
-        <span className="grid size-9 shrink-0 place-items-center rounded-full bg-stone-100 text-sm font-bold text-stone-600 dark:bg-stone-800 dark:text-stone-300">
-          {(c.authorName || "友").trim().slice(0, 1)}
-        </span>
+        {commentAvatar(c.authorUid, c.authorName, false)}
         {renderBody(c, false, replyable)}
       </div>
       {replyTo?.scrollId === c.id ? (
@@ -949,9 +983,7 @@ export function Comments({
                     : ""
                 }`}
               >
-                <span className="grid size-7 shrink-0 place-items-center rounded-full bg-stone-100 text-xs font-bold text-stone-600 dark:bg-stone-800 dark:text-stone-300">
-                  {(r.authorName || "友").trim().slice(0, 1)}
-                </span>
+                {commentAvatar(r.authorUid, r.authorName, true)}
                 {renderBody(r, true, replyable)}
               </li>
               {replyTo?.scrollId === r.id ? (

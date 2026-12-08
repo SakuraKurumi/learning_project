@@ -1,6 +1,6 @@
 /** 日期导航行：‹ 日期 › 箭头 + 回到今天 + 日历选择图标（弹出原生日历）。 */
-import { useRef } from "react";
-import { addDays, relativeDay } from "../data/dates";
+import { useRef, useState } from "react";
+import { addDays, dayKey, parseDay, relativeDay } from "../data/dates";
 import { Icon } from "./kit";
 
 /** 共享：品牌色日历按钮 + 隐藏 date input（点开原生日历，选完回调 onPick）。 */
@@ -88,7 +88,9 @@ export function DateNav({
         >
           <Icon name="left" />
         </a>
-        <span className="min-w-20 text-center text-sm font-semibold">{relativeDay(date, today)}</span>
+        <span className="min-w-20 text-center text-sm font-semibold">
+          {relativeDay(date, today)}
+        </span>
         <a
           className={`rounded-lg p-1.5 hover:bg-stone-200 dark:hover:bg-stone-800 ${date >= today ? "pointer-events-none opacity-30" : ""}`}
           href={hrefFor(addDays(date, 1))}
@@ -108,6 +110,112 @@ export function DateNav({
           </a>
         ) : null}
         <CalendarButton date={date} max={today} onPick={(v) => (location.hash = hrefFor(v))} />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 月历：周一开头的整月网格。有打卡的日子整格染色 + 圆点，点某天跳到那一天；
+ * 未来的日子置灰不可点；‹ › 自由翻月。
+ */
+export function MonthCalendar({
+  month,
+  marks,
+  max,
+  onPick,
+}: {
+  /** 初始展示的月份（YYYY-MM）。 */
+  month: string;
+  /** 有打卡的日期集合（YYYY-MM-DD）。 */
+  marks: Set<string>;
+  /** 允许点的最晚日期（YYYY-MM-DD），一般传今天；不给 = 都可点。 */
+  max?: string;
+  /** 点了某天的跳转。 */
+  onPick: (date: string) => void;
+}) {
+  const [shown, setShown] = useState(month);
+  const first = parseDay(`${shown}-01`);
+  const [y, m] = [first.getFullYear(), first.getMonth()];
+  const daysInMonth = new Date(y, m + 1, 0).getDate();
+  const lead = (first.getDay() + 6) % 7; // 周一开头，月初前面的空格数
+  // 空格子用上个月的收尾日期做 key（不用数组下标），真格子用当月日期
+  const cells: string[] = [
+    ...Array.from({ length: lead }, (_, i) => dayKey(new Date(y, m, i + 1 - lead))),
+    ...Array.from({ length: daysInMonth }, (_, i) => dayKey(new Date(y, m, i + 1))),
+  ];
+  const today = dayKey();
+  const shift = (n: number) => {
+    const d = new Date(y, m + n, 1);
+    setShown(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+  };
+  return (
+    <div>
+      <div className="mb-2 flex items-center justify-between">
+        <button
+          type="button"
+          aria-label="上一月"
+          onClick={() => shift(-1)}
+          className="rounded-lg p-1.5 text-stone-500 transition hover:bg-stone-200 dark:hover:bg-stone-800"
+        >
+          <Icon name="left" />
+        </button>
+        <div className="text-sm font-semibold">
+          {y} 年 {m + 1} 月
+        </div>
+        <button
+          type="button"
+          aria-label="下一月"
+          onClick={() => shift(1)}
+          className="rounded-lg p-1.5 text-stone-500 transition hover:bg-stone-200 dark:hover:bg-stone-800"
+        >
+          <Icon name="right" />
+        </button>
+      </div>
+      <div className="grid grid-cols-7 gap-1 text-center text-xs text-stone-400">
+        {["一", "二", "三", "四", "五", "六", "日"].map((w) => (
+          <div key={w}>{w}</div>
+        ))}
+      </div>
+      <div className="mt-1 grid grid-cols-7 gap-1">
+        {cells.map((d, i) => {
+          // 月初的空位用上个月收尾的日期补齐，淡显；真正的格子从当月 1 号开始
+          if (i < lead) {
+            return (
+              <span
+                key={d}
+                className="grid aspect-square place-items-center text-sm text-stone-300 dark:text-stone-700"
+              >
+                {Number(d.slice(-2))}
+              </span>
+            );
+          }
+          const future = max ? d > max : false;
+          const marked = marks.has(d);
+          return (
+            <button
+              key={d}
+              type="button"
+              disabled={future}
+              aria-label={d}
+              onClick={() => onPick(d)}
+              className={`relative grid aspect-square place-items-center rounded-lg text-sm transition ${
+                future
+                  ? "cursor-not-allowed text-stone-300 dark:text-stone-700"
+                  : "text-stone-700 hover:bg-stone-200 dark:text-stone-200 dark:hover:bg-stone-800"
+              } ${
+                marked
+                  ? "bg-brand-50 font-semibold text-brand-800 dark:bg-brand-900/40 dark:text-brand-200"
+                  : ""
+              } ${d === today ? "ring-1 ring-brand-500" : ""}`}
+            >
+              {Number(d.slice(-2))}
+              {marked ? (
+                <span className="absolute bottom-0.5 size-1 rounded-full bg-brand-600 dark:bg-brand-400" />
+              ) : null}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
