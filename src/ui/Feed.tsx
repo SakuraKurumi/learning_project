@@ -987,53 +987,56 @@ export function Feed() {
         </Button>
       </PageTitle>
 
-      {/* 筛选区：第一行 按人（头像下拉）+ 按日期（日历）+ 本周排行榜开关；第二行 看哪一类 + 周导航。选完带参数精准查询 */}
+      {/* 筛选区：第一行 按人（头像下拉）+ 按日期（日历）；第二行 看哪一类 + 本周排行榜和周导航（捆绑成组，窄屏换行也不拆开）。选完带参数精准查询 */}
       <div className="card mb-3 grid gap-2 p-3">
         <div className="flex flex-wrap items-center gap-2">
           <PersonPicker people={people ?? []} value={filterUid} onChange={setFilterUid} />
           <CalendarButton date={filterDate ?? today} max={today} onPick={(v) => setFilterDate(v)} />
-          <button
-            type="button"
-            className={`chip flex items-center gap-1.5 ${
-              boardOpen
-                ? "border-brand-500 text-brand-700 dark:border-brand-500 dark:text-brand-400"
-                : ""
-            }`}
-            aria-pressed={boardOpen}
-            onClick={() => setBoardOpen(!boardOpen)}
-          >
-            <Icon name="medal" className="size-3.5" />
-            本周排行榜
-          </button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <KindPicker value={kind} onChange={setKind} />
-          {boardOpen ? (
-            <div className="flex items-center gap-0.5">
-              <button
-                type="button"
-                onClick={() => setWeekOffset(weekOffset - 1)}
-                aria-label="上一周"
-                className="rounded-lg p-1 text-stone-500 transition hover:bg-stone-200 dark:hover:bg-stone-800"
-              >
-                <Icon name="left" className="size-4" />
-              </button>
-              <span className="text-sm font-semibold">
-                {fmtWeek(weekStart)}~{fmtWeek(addDaysStr(weekStart, 6))}
-              </span>
-              <button
-                type="button"
-                onClick={() => setWeekOffset(Math.min(0, weekOffset + 1))}
-                aria-label="下一周"
-                aria-disabled={weekOffset >= 0}
-                className={`rounded-lg p-1 text-stone-500 transition hover:bg-stone-200 dark:hover:bg-stone-800 ${
-                  weekOffset >= 0 ? "pointer-events-none opacity-30" : ""
-                }`}
-              >
-                <Icon name="right" className="size-4" />
-              </button>
-            </div>
-          ) : null}
+          {/* 排行榜开关和周导航捆在一组不换行：日期始终跟「本周排行榜」水平对齐 */}
+          <div className="flex items-center gap-2 whitespace-nowrap">
+            <button
+              type="button"
+              className={`chip flex items-center gap-1.5 ${
+                boardOpen
+                  ? "border-brand-500 text-brand-700 dark:border-brand-500 dark:text-brand-400"
+                  : ""
+              }`}
+              aria-pressed={boardOpen}
+              onClick={() => setBoardOpen(!boardOpen)}
+            >
+              <Icon name="medal" className="size-3.5" />
+              本周排行榜
+            </button>
+            {boardOpen ? (
+              <div className="flex items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => setWeekOffset(weekOffset - 1)}
+                  aria-label="上一周"
+                  className="rounded-lg p-1 text-stone-500 transition hover:bg-stone-200 dark:hover:bg-stone-800"
+                >
+                  <Icon name="left" className="size-4" />
+                </button>
+                <span className="text-sm font-semibold">
+                  {fmtWeek(weekStart)}~{fmtWeek(addDaysStr(weekStart, 6))}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setWeekOffset(Math.min(0, weekOffset + 1))}
+                  aria-label="下一周"
+                  aria-disabled={weekOffset >= 0}
+                  className={`rounded-lg p-1 text-stone-500 transition hover:bg-stone-200 dark:hover:bg-stone-800 ${
+                    weekOffset >= 0 ? "pointer-events-none opacity-30" : ""
+                  }`}
+                >
+                  <Icon name="right" className="size-4" />
+                </button>
+              </div>
+            ) : null}
+          </div>
           {filterDate ? (
             <button type="button" className="chip" onClick={() => setFilterDate(null)}>
               日期 {filterDate} ×
