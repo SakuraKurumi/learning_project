@@ -177,25 +177,26 @@ export function SportDetail({ uid, date, id }: { uid: string; date: string; id: 
       </div>
 
       {/* 没有照片也没有备注时整张卡片不显示（头部已经写了是谁、什么运动、什么时候） */}
-      {c.photo || c.note ? (
+      {c.photo || (c.photos?.length ?? 0) > 0 || c.note ? (
         <section className="card grid gap-3 p-4">
-          {c.photo ? (
-            <button
-              type="button"
-              aria-label="查看大图"
-              className="w-full rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
-              onClick={() => {
-                const photo = c.photo;
-                if (photo) lb.open(photo);
-              }}
-            >
-              <img
-                src={c.photo}
-                alt="运动照片"
-                className="w-full cursor-zoom-in rounded-xl object-cover"
-              />
-            </button>
-          ) : null}
+          {[c.photo, ...(c.photos ?? [])]
+            .filter((p): p is string => !!p)
+            .map((p, i) => (
+              <button
+                key={p.slice(-60)}
+                type="button"
+                aria-label={`查看大图 ${i + 1}`}
+                className="w-full rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+                onClick={() => lb.open(p)}
+              >
+                <img
+                  src={p}
+                  alt={`运动照片 ${i + 1}`}
+                  loading="lazy"
+                  className="w-full cursor-zoom-in rounded-xl object-cover"
+                />
+              </button>
+            ))}
           {c.note ? (
             <p className="text-sm break-words text-stone-700 dark:text-stone-200">{c.note}</p>
           ) : null}

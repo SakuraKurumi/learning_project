@@ -16,6 +16,8 @@ export interface SportCheckin {
   time: number;
   /** 缩略图（长边 200） */
   thumb: string | null;
+  /** 附加照片（第 2~9 张）的仓库链接；老数据没有这一项 */
+  photos?: string[];
   createdAt: string;
   /** 这一条的评价数（根评价 + 回复） */
   commentCount: number;
@@ -28,6 +30,7 @@ interface Row {
   date_key: string;
   time: number;
   thumb: string | null;
+  photos?: string[];
   created_at: string;
   comment_count?: number;
 }
@@ -40,6 +43,7 @@ function toCheckin(r: Row): SportCheckin {
     dateKey: r.date_key,
     time: Number(r.time),
     thumb: r.thumb ?? null,
+    ...(r.photos?.length ? { photos: r.photos } : {}),
     createdAt: r.created_at,
     commentCount: Number(r.comment_count ?? 0),
   };
@@ -176,6 +180,8 @@ export async function addSportCheckin(input: {
   dateKey: string;
   thumb?: string | null;
   photo?: string | null;
+  /** 附加照片（第 2~9 张）的仓库链接 */
+  photos?: string[];
 }): Promise<SportCheckin> {
   const me = cloudUser();
   if (!me) throw new Error("登录后才能打卡");
@@ -190,6 +196,7 @@ export async function addSportCheckin(input: {
       time: Date.now(),
       ...(input.thumb ? { thumb: input.thumb } : {}),
       ...(input.photo ? { photo: input.photo } : {}),
+      ...(input.photos?.length ? { photos: input.photos } : {}),
     }),
   });
   if (!res.ok) {
@@ -216,6 +223,8 @@ export interface SportCheckinPatch {
   note?: string;
   thumb?: string | null;
   photo?: string | null;
+  /** 附加照片（第 2~9 张）的仓库链接；给空数组 = 只留第 1 张 */
+  photos?: string[] | null;
 }
 
 /**
@@ -229,7 +238,7 @@ export async function updateSportCheckin(
   const me = cloudUser();
   if (!me) throw new Error("登录后才能修改");
   const res = await authedFetch(
-    `/v1/rdb/rest/sport_checkins?id=eq.${encodeURIComponent(id)}&select=uid,${LIST_SELECT},photo`,
+    `/v1/rdb/rest/sport_checkins?id=eq.${encodeURIComponent(id)}&select=uid,${LIST_SELECT},photo,photos`,
     {
       method: "PATCH",
       headers: { Prefer: "return=representation" },
@@ -243,21 +252,26 @@ export async function updateSportCheckin(
   const rows = (await res.json().catch(() => null)) as
     | (Row & {
         photo: string | null;
+        photos?: string[];
         uid: string;
       })[]
     | null;
   const r = rows?.[0];
   // 这一条已经被删掉时，数据库不报错，只是什么都没改、什么都不返回
   if (!r) throw new Error("没有收到修改结果，请回到运动页刷新看看。");
-  return { ...toCheckin(r), photo: r.photo ?? null, uid: r.uid };
+  return { ...toCheckin(r), photo: r.photo ?? null, photos: r.photos ?? [], uid: r.uid };
 }
 
-/** 详情页用的一条：带大图。对方不公开或已删除时返回 null。 */
-export type SportCheckinDetail = SportCheckin & { photo: string | null; uid: string };
+/** 详情页用的一条：带大图和附加照片。对方不公开或已删除时返回 null。 */
+export type SportCheckinDetail = SportCheckin & {
+  photo: string | null;
+  photos: string[];
+  uid: string;
+};
 
 export async function fetchSportCheckin(id: string): Promise<SportCheckinDetail | null> {
   const res = await authedFetch(
-    `/v1/rdb/rest/sport_checkins?id=eq.${encodeURIComponent(id)}&select=uid,${LIST_SELECT},photo`,
+    `/v1/rdb/rest/sport_checkins?id=eq.${encodeURIComponent(id)}&select=uid,${LIST_SELECT},photo,photos`,
   );
   if (!res.ok) throw new Error(`读取这条打卡失败（HTTP ${res.status}）`);
   const rows = (await res.json().catch(() => [])) as (Row & {
@@ -265,7 +279,7 @@ export async function fetchSportCheckin(id: string): Promise<SportCheckinDetail 
     uid: string;
   })[];
   const r = rows?.[0];
-  return r ? { ...toCheckin(r), photo: r.photo ?? null, uid: r.uid } : null;
+  return r ? { ...toCheckin(r), photo: r.photo ?? null, photos: r.photos ?? [], uid: r.uid } : null;
 }
 
 /** 只取一条打卡的大图（列表里点缩略图看大图用）。 */

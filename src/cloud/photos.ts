@@ -52,6 +52,34 @@ export async function storedPhoto(
   return photoDataUrl(photo.thumbnail);
 }
 
+/**
+ * 运动照片（数据链接）也存仓库：登录就传，断网/未登录保持数据链接（之后迁移再搬）。
+ * 已是链接（http/https）的原样返回——编辑时没动过的老照片不会重传。
+ */
+export async function ensureWarehouseLink(
+  uid: string | undefined,
+  name: string,
+  photo: string,
+): Promise<string> {
+  if (!uid || !photo.startsWith("data:")) return photo;
+  try {
+    return await uploadPhoto(uid, name, await photoBytes(photo));
+  } catch {
+    return photo;
+  }
+}
+
+/** 从仓库删一张（按公开链接反解析路径）；失败不抛（清不掉就留着，不影响使用）。 */
+export async function deleteWarehousePhoto(url: string): Promise<void> {
+  const m = url.match(/\/v1\/storages\/object\/photos\/(.+)$/);
+  if (!m) return;
+  try {
+    await authedFetch(`/v1/storages/object/photos/${m[1]}`, { method: "DELETE" });
+  } catch {
+    // 清不掉就留着，不影响使用
+  }
+}
+
 let migrating = false;
 
 /** 照片变字节：数据链接本地解码，仓库链接拉回来，本地图原样。 */

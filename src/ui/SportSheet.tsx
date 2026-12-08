@@ -13,9 +13,18 @@ import {
   prepareSportPhoto,
   updateSportCheckin,
 } from "../cloud/sport";
+import { deleteWarehousePhoto, ensureWarehouseLink } from "../cloud/photos";
 import { Button, Icon, Notice } from "./kit";
 import { SPORTS, sportOf } from "./sports";
 import { useApp } from "./state";
+
+/** 一条打卡最多 9 张照片（第 1 张走原有的 photo 字段，第 2~9 张存 photos 列）。 */
+const MAX_PHOTOS = 9;
+
+/**
+ * 面板里的照片：新选的（数据链接，保存时传照片仓库）或已有的链接/老数据（没动过，原样保留）。
+ */
+type SheetPhoto = { photo: string; thumb: string } | string;
 
 const OPEN_EVENT = "open-sport-checkin";
 
@@ -123,12 +132,15 @@ function SportCheckinSheet({
   // 改的时候先填上原来的内容
   const [sport, setSport] = useState<string | null>(editing?.sport ?? null);
   const [note, setNote] = useState(editing?.note ?? "");
-  const [photo, setPhoto] = useState<{ photo: string; thumb: string } | null>(
-    editing?.photo && editing.thumb ? { photo: editing.photo, thumb: editing.thumb } : null,
-  );
+  /** 第 1 张照旧走 photo 字段；第 2 张起进 photos 列。老数据里的数据链接原样保留。 */
+  const [photos, setPhotos] = useState<SheetPhoto[]>(() => {
+    if (!editing) return [];
+    return [...(editing.photo ? [editing.photo] : []), ...(editing.photos ?? [])];
+  });
   const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { cloud } = useApp();
   const fileInput = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLDivElement>(null);
   /** 经 ref 调用：关闭函数每次渲染都是新的，效果里用最新的那一个 */
@@ -155,9 +167,14 @@ function SportCheckinSheet({
   async function pick(file: File | undefined) {
     if (!file) return;
     setError(null);
+    if (photos.length >= MAX_PHOTOS) {
+      setError("照片已达上限（最多 9 张）。");
+      return;
+    }
     setReading(true);
     try {
-      setPhoto(await prepareSportPhoto(file));
+      const p = await prepareSportPhoto(file);
+      setPhotos((cur) => [...cur, p]);
     } catch {
       setError("图片读取失败，请换一张试试。");
     } finally {
@@ -170,14 +187,46 @@ function SportCheckinSheet({
     setBusy(true);
     setError(null);
     try {
+      const uid = cloud.user?.uid;
+      const before = editing
+        ? [editing.photo, ...(editing.photos ?? [])].filter((p): p is string => !!p)
+        : [];
+      // 照片传照片仓库拿链接（断网/未登录退回数据链接，之后迁移再搬）；没动过的原样保留
+      const links: string[] = [];
+      const removed: string[] = [];
+      for (let i = 0; i < Math.max(photos.length, before.length); i++) {
+        const now = photos[i];
+        const was = before[i];
+        if (now === undefined) {
+          if (was) removed.push(was);
+        } else if (now === was) {
+          links.push(now);
+        } else {
+          links.push(
+            await ensureWarehouseLink(
+              uid,
+              `${crypto.randomUUID()}.jpg`,
+              typeof now === "string" ? now : now.photo,
+            ),
+          );
+        }
+      }
+      // 删掉的照片顺手从仓库清掉（清不掉不拦着保存）
+      await Promise.all(
+        removed
+          .filter((u) => u.startsWith("http"))
+          .map((u) => deleteWarehousePhoto(u).catch(() => {})),
+      );
+      const photoChanged = links.join("\n") !== before.join("\n");
       if (editing) {
         // 只传改了的字段：没换照片就不用把大图再传一遍；什么都没改就直接关，不发请求
         const patch: SportCheckinPatch = {};
         if (sport !== editing.sport) patch.sport = sport;
         if (note.trim() !== editing.note) patch.note = note.trim();
-        if ((photo?.photo ?? null) !== editing.photo) {
-          patch.thumb = photo?.thumb ?? null;
-          patch.photo = photo?.photo ?? null;
+        if (photoChanged) {
+          patch.thumb = links[0] ?? null;
+          patch.photo = links[0] ?? null;
+          patch.photos = links.slice(1);
         }
         if (Object.keys(patch).length > 0) {
           const checkin = await updateSportCheckin(editing.id, patch);
@@ -190,8 +239,9 @@ function SportCheckinSheet({
           sport,
           note: note.trim(),
           dateKey,
-          thumb: photo?.thumb ?? null,
-          photo: photo?.photo ?? null,
+          thumb: links[0] ?? null,
+          photo: links[0] ?? null,
+          photos: links.slice(1),
         });
         window.dispatchEvent(new CustomEvent(SPORT_CHECKIN_ADDED, { detail: { checkin } }));
       }
@@ -294,17 +344,38 @@ function SportCheckinSheet({
             e.target.value = "";
           }}
         />
-        {photo ? (
-          <div className="relative mt-3 w-fit">
-            <img src={photo.thumb} alt="已选的照片" className="h-20 rounded-xl object-cover" />
-            <button
-              type="button"
-              aria-label="移除照片"
-              className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full bg-stone-900/80 text-white"
-              onClick={() => setPhoto(null)}
-            >
-              <Icon name="close" className="size-3.5" />
-            </button>
+        {photos.length ? (
+          <div className="mt-3 grid grid-cols-3 gap-2">
+            {photos.map((p, i) => (
+              <div
+                key={typeof p === "string" ? p.slice(-40) : p.thumb.slice(-40)}
+                className="relative"
+              >
+                <img
+                  src={typeof p === "string" ? p : p.thumb}
+                  alt={`已选照片 ${i + 1}`}
+                  className="aspect-square w-full rounded-xl object-cover"
+                />
+                <button
+                  type="button"
+                  aria-label={`移除照片 ${i + 1}`}
+                  className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full bg-stone-900/80 text-white"
+                  onClick={() => setPhotos(photos.filter((_, j) => j !== i))}
+                >
+                  <Icon name="close" className="size-3.5" />
+                </button>
+              </div>
+            ))}
+            {photos.length < MAX_PHOTOS ? (
+              <button
+                type="button"
+                aria-label="再添加一张"
+                className="grid aspect-square w-full place-items-center rounded-xl border-2 border-dashed border-stone-300 text-stone-400 transition hover:border-brand-500 hover:text-brand-700 dark:border-stone-700"
+                onClick={() => fileInput.current?.click()}
+              >
+                ＋
+              </button>
+            ) : null}
           </div>
         ) : (
           <Button
@@ -314,7 +385,7 @@ function SportCheckinSheet({
             className="mt-3 w-full"
             onClick={() => fileInput.current?.click()}
           >
-            拍照或选相册，一张
+            拍照或选相册，最多 9 张
           </Button>
         )}
 
