@@ -125,6 +125,15 @@ async function estimate(settings: LlmSettings, input: MealInput, from: EntrySour
   }
 }
 
+/** 餐次选了「自动识别」时，按当前时段归。 */
+function autoMealType(): MealType {
+  const h = new Date().getHours();
+  if (h < 10) return "breakfast";
+  if (h < 14) return "lunch";
+  if (h < 20) return "dinner";
+  return "snack";
+}
+
 function useRecorder() {
   const [recording, setRecording] = useState(false);
   const rec = useRef<MediaRecorder | null>(null);
@@ -325,6 +334,19 @@ export function Log({ date }: { date?: string | undefined }) {
       source: "text",
     });
     go({ name: "day", ...(d.date !== dayKey() ? { date: d.date } : {}) }, { replace: true });
+  }
+
+  /** 不识别直接上传：跳过大模型，按默认 500 千卡直接保存（离线模式和登录版都能用，不烧 AI 额度）。 */
+  function directUpload() {
+    if (!photo || busy) return;
+    void save({
+      title: "拍照记录",
+      mealType: mealType !== "auto" ? mealType : autoMealType(),
+      date: day,
+      items: [{ name: "未识别餐食", quantity: "一份", kcal: 500, protein: 0, carbs: 0, fat: 0 }],
+      ...(text.trim() ? { notes: text.trim() } : {}),
+      confidence: "low",
+    });
   }
 
   if (future) {
@@ -607,6 +629,9 @@ export function Log({ date }: { date?: string | undefined }) {
                 }
               >
                 {busy ?? "根据照片估算热量"}
+              </Button>
+              <Button variant="secondary" busy={!!busy} disabled={!photo} onClick={directUpload}>
+                不识别，直接上传
               </Button>
             </div>
           ) : null}
