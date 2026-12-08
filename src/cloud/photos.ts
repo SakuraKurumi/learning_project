@@ -23,7 +23,9 @@ export async function uploadPhoto(uid: string, name: string, blob: Blob): Promis
   const path = `${uid}/${name}`;
   const res = await authedFetch(`/v1/storages/object/${BUCKET}/${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/octet-stream", "x-upsert": "true" },
+    // 类型必须带上：存储按它记录对象的类型，返回时也按它给——
+    // 不带的话按「未知二进制」返回，手机浏览器拒绝显示（2026-12-08 修的线上问题）
+    headers: { "Content-Type": blob.type || "image/jpeg", "x-upsert": "true" },
     body: blob,
   });
   if (!res.ok) throw new Error(`照片上传失败（HTTP ${res.status}）`);
