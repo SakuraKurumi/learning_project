@@ -215,7 +215,7 @@ function SportCheckinSheet({ dateKey, onClose }: { dateKey: string; onClose: () 
             className="input min-h-16 w-full resize-none py-2 pr-14"
             rows={2}
             maxLength={200}
-            placeholder="今天运动感觉怎么样？"
+            placeholder="备注（可选）"
             value={note}
             onChange={(e) => setNote(e.target.value)}
           />

@@ -156,7 +156,7 @@ export function Day({ date }: { date?: string | undefined }) {
       {estimating || (!log.busy && log.draft) ? (
         <div className="card mt-4 flex items-center justify-between gap-3 py-2 pl-4 pr-2 text-sm">
           <span className="text-stone-600 dark:text-stone-300">
-            {estimating ? "正在后台估算饮食，离开页面也不会中断。" : "有一份估算结果待确认。"}
+            {estimating ? "正在后台估算饮食…" : "有一份估算结果待确认。"}
           </span>
           <Button variant="ghost" onClick={() => go({ name: "log" })}>
             {estimating ? "去查看" : "去确认"}
@@ -174,7 +174,6 @@ export function Day({ date }: { date?: string | undefined }) {
                   ? "今天还没有饮食记录。"
                   : "这一天没有饮食记录。"}
             </p>
-            <p className="mt-1">打字、拍照或语音都可以，例如：“一碗番茄炒蛋盖饭配一杯无糖美式”。</p>
           </div>
         ) : (
           MEAL_TYPES.map((type) => {

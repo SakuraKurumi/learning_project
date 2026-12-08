@@ -378,17 +378,10 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
               </button>
             </div>
           ) : emailState === "bound" ? (
-            <>
-              <p className="text-sm">已绑定 {maskEmail(email)}</p>
-              <p className="text-xs text-stone-400">
-                修改密码的验证码会发到这个邮箱；绑定后不能更换。
-              </p>
-            </>
+            <p className="text-sm">已绑定 {maskEmail(email)}</p>
           ) : (
             <>
-              <p className="text-xs text-stone-400">
-                绑定后可以用邮箱验证码修改密码。邮箱绑定后不能更换，请确认填写正确。
-              </p>
+              <p className="text-xs text-stone-400">绑定后不能更换，请确认填写正确。</p>
               <input
                 className="input"
                 type="email"
@@ -417,7 +410,6 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
                       ? "重新发送验证码"
                       : "发送验证码"}
                 </Button>
-                <span className="text-xs text-stone-400">发送到上面填写的邮箱</span>
               </div>
               <input
                 className="input"
@@ -470,7 +462,6 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
                     ? "重新发送验证码"
                     : "发送验证码"}
                 </Button>
-                <span className="text-xs text-stone-400">验证码将发送到账号绑定的邮箱</span>
               </div>
               <input
                 className="input"
@@ -520,9 +511,6 @@ export function ProfileModal({ open, onClose }: { open: boolean; onClose: () => 
           ) : null}
         </div>
         {pwdMsg ? <Notice tone={pwdMsg.tone}>{pwdMsg.text}</Notice> : null}
-        <p className="text-xs text-stone-400">
-          验证码发送到账号绑定的邮箱；还没绑定的，请先在上方「邮箱」处绑定。
-        </p>
       </div>
     </div>
   );

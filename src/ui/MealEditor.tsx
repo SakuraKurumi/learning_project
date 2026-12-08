@@ -208,7 +208,7 @@ export function MealEditor({
         >
           <input
             className="input"
-            placeholder="告诉 AI 哪里需要修正：例如“其实是双倍分量”、“没放黄油”…"
+            placeholder="告诉 AI 哪里需要修正"
             value={correction}
             onChange={(e) => setCorrection(e.target.value)}
           />

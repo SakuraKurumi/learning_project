@@ -441,9 +441,6 @@ export function Sport() {
     return (
       <div className="card mt-2 grid gap-3 text-center">
         <p className="font-medium">登录后才能运动打卡</p>
-        <p className="text-sm text-stone-500 dark:text-stone-400">
-          运动记录只存在云端，跟着你的账号走。登录后可以打卡、看自己的记录，群友之间也能互相看到运动动态。
-        </p>
         <div className="flex flex-wrap items-center justify-center gap-2">
           <Button onClick={() => window.dispatchEvent(new Event("open-login"))}>去登录</Button>
           <Button variant="ghost" onClick={() => go({ name: "day" })}>
@@ -505,11 +502,7 @@ export function Sport() {
                 />
               ))}
             </ul>
-          ) : (
-            <p className="text-sm text-stone-500 dark:text-stone-400">
-              今天还没有运动，动一动再来打卡。
-            </p>
-          )}
+          ) : null}
           {/* 第一屏要放得下前三块：今天打卡很多时只列 3 条 */}
           {todayList.length > 3 ? (
             <p className="text-xs text-stone-400">
@@ -631,17 +624,12 @@ export function Sport() {
                 </li>
               ))}
             </ul>
-          ) : (
-            <p className="text-sm text-stone-400 dark:text-stone-500">这个月还没有运动记录。</p>
-          )}
+          ) : null}
         </section>
 
         {/* 4. 我的记录 */}
         <section className="card grid gap-3">
-          <div className="flex items-baseline justify-between gap-2">
-            <h2 className="font-semibold">我的记录</h2>
-            <span className="text-xs text-stone-400">最近</span>
-          </div>
+          <h2 className="font-semibold">我的记录</h2>
           {loading ? (
             <div className="grid place-items-center py-6 text-stone-400">
               <Spinner className="size-6" />
@@ -660,9 +648,7 @@ export function Sport() {
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-stone-500 dark:text-stone-400">
-              还没有运动记录。点上面的「运动打卡」记下第一次。
-            </p>
+            <p className="text-sm text-stone-500 dark:text-stone-400">还没有运动记录。</p>
           )}
           <div ref={sentinel} />
           {loadingMore ? (

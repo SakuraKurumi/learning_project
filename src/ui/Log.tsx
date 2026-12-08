@@ -313,9 +313,6 @@ export function Log({ date }: { date?: string | undefined }) {
         <PageTitle title="记一餐" />
         <div className="card grid gap-3 text-center">
           <p className="font-medium">这天还没到，还不能记录。</p>
-          <p className="text-sm text-stone-500 dark:text-stone-300">
-            等到了那一天，再来记下你吃了什么。
-          </p>
           <div className="flex justify-center">
             <Button variant="secondary" onClick={() => go({ name: "day" })}>
               回到今天
@@ -332,11 +329,6 @@ export function Log({ date }: { date?: string | undefined }) {
         <PageTitle title="记一餐" />
         <div className="card grid gap-3">
           <p className="font-medium">请先连接 AI 模型。</p>
-          <p className="text-sm text-stone-600 dark:text-stone-300">
-            热量估算由 AI 模型完成：默认用群主配置好的豆包（经云端代理，Key
-            不在本机）；也可以在设置里换成自己的模型（OpenAI 兼容接口），Key
-            会加密保存在当前浏览器中。
-          </p>
           <div>
             <Button onClick={() => go({ name: "settings" })} icon="gear">
               前往设置
@@ -379,10 +371,7 @@ export function Log({ date }: { date?: string | undefined }) {
 
   return (
     <>
-      <PageTitle
-        title="记一餐"
-        subtitle={day === dayKey() ? "打字、拍照或语音都可以。" : `记录日期：${day}`}
-      />
+      <PageTitle title="记一餐" subtitle={day === dayKey() ? null : `记录日期：${day}`} />
 
       {draft ? (
         <MealEditor
@@ -448,7 +437,7 @@ export function Log({ date }: { date?: string | undefined }) {
             >
               <textarea
                 className="input min-h-28 resize-y text-base"
-                placeholder="你吃了什么？写上分量会更准，例如：“150g 煎鸡胸肉、一碗米饭、一杯无糖乌龙茶”"
+                placeholder="你吃了什么？"
                 value={text}
                 onChange={(e) => setLog({ text: e.target.value })}
                 onKeyDown={(e) => {
@@ -547,10 +536,6 @@ export function Log({ date }: { date?: string | undefined }) {
                       ＋ 再添加一张（已拍 {extra.length + 1}/{MAX_PHOTOS} 张）
                     </button>
                   ) : null}
-                  <p className="text-[11px] leading-relaxed text-stone-400">
-                    所有照片都会交给 AI 识别，热量按合计估算；一桌菜拍不下就多拍几张（最多共 9
-                    张，点图上的 × 可移除）。
-                  </p>
                 </>
               ) : (
                 <div className="grid grid-cols-2 gap-2">
@@ -578,7 +563,7 @@ export function Log({ date }: { date?: string | undefined }) {
               )}
               <input
                 className="input"
-                placeholder="补充说明（可选）：例如“只吃了一半”、“少油少盐”"
+                placeholder="补充说明（可选）"
                 value={text}
                 onChange={(e) => setLog({ text: e.target.value })}
               />
@@ -625,10 +610,7 @@ export function Log({ date }: { date?: string | undefined }) {
                 className="text-center text-sm text-stone-500 dark:text-stone-400"
                 aria-live="polite"
               >
-                {busy ??
-                  (recorder.recording
-                    ? "正在聆听… 点击停止。"
-                    : "点击按钮说出你吃了什么，带上分量更准确。")}
+                {busy ?? (recorder.recording ? "正在聆听… 点击停止" : "点击按钮说出你吃了什么")}
               </p>
               <p className="text-center text-xs text-stone-400">
                 {voiceLabel(voiceRoute(settings))}
@@ -645,11 +627,10 @@ export function Log({ date }: { date?: string | undefined }) {
         </div>
       ) : null}
 
-      <p className="mt-6 text-center text-xs text-stone-400">热量估算仅供参考。</p>
-
-      <div className="mt-6">
-        <h2 className="text-sm font-semibold">最近吃过</h2>
-        {recent.length ? (
+      {/* 有最近吃过的记录才显示这一块 */}
+      {recent.length ? (
+        <div className="mt-6">
+          <h2 className="text-sm font-semibold">最近吃过</h2>
           <ul className="card mt-2 grid px-2 py-1">
             {recent.map((e) => (
               <li key={e.id} className="flex items-center gap-3 py-2">
@@ -676,10 +657,8 @@ export function Log({ date }: { date?: string | undefined }) {
               </li>
             ))}
           </ul>
-        ) : (
-          <p className="mt-2 text-xs text-stone-400">记录第一餐后，可以在这里快速再记。</p>
-        )}
-      </div>
+        </div>
+      ) : null}
     </>
   );
 }

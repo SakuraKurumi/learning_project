@@ -175,11 +175,11 @@ const KIND_META: Record<FeedKind, { label: string; icon: IconName }> = {
 };
 const KIND_ORDER: FeedKind[] = ["all", "diet", "sport"];
 
-/** 还没有动态时的话：按现在看的是哪一类说 */
-const EMPTY_TEXT: Record<FeedKind, [string, string]> = {
-  all: ["最近 30 天还没有动态。", "记一餐或运动打卡，并保持「公开」，你的记录就会出现在这里。"],
-  diet: ["最近 30 天还没有动态。", "记一餐并保持「公开」，你的美食就会出现在这里。"],
-  sport: ["最近 30 天还没有运动动态。", "运动打卡并保持「公开」，你的运动就会出现在这里。"],
+/** 还没有动态时的一句话：按现在看的是哪一类说 */
+const EMPTY_TEXT: Record<FeedKind, string> = {
+  all: "最近 30 天还没有动态。",
+  diet: "最近 30 天还没有动态。",
+  sport: "最近 30 天还没有运动动态。",
 };
 
 /** 某一类筛选下要看的数据类型 */
@@ -916,9 +916,6 @@ export function Feed() {
     return (
       <div className="card mt-2 grid gap-3 text-center">
         <p className="font-medium">登录后才可以查看群友的动态</p>
-        <p className="text-sm text-stone-500 dark:text-stone-400">
-          群友的记录只在小圈子内互相可见。去「设置」登录后再来看看大家吃了什么、动了什么。
-        </p>
         <div className="flex justify-center">
           <Button variant="secondary" onClick={() => go({ name: "settings" })}>
             去登录
@@ -930,7 +927,7 @@ export function Feed() {
 
   return (
     <>
-      <PageTitle title="群友动态" subtitle="公开记录的群友，最近 30 天吃了什么、动了什么">
+      <PageTitle title="群友动态">
         <Button
           variant="ghost"
           icon="retry"
@@ -993,11 +990,7 @@ export function Feed() {
             <button type="button" className="chip" onClick={() => setFilterDate(null)}>
               日期 {filterDate} ×
             </button>
-          ) : (
-            <span className="text-xs text-stone-400 dark:text-stone-500">
-              点日历查任意一天（不选 = 最近 30 天）
-            </span>
-          )}
+          ) : null}
           {filterUid || filterDate || kind !== "all" ? (
             <button
               type="button"
@@ -1096,7 +1089,7 @@ export function Feed() {
         </div>
       ) : rows.length === 0 ? (
         <div className="card text-center text-sm text-stone-500 dark:text-stone-400">
-          <p>{filterUid || filterDate ? "该筛选条件下没有找到记录。" : EMPTY_TEXT[kind][0]}</p>
+          <p>{filterUid || filterDate ? "该筛选条件下没有找到记录。" : EMPTY_TEXT[kind]}</p>
           {filterUid || filterDate ? (
             <button
               type="button"
@@ -1108,9 +1101,7 @@ export function Feed() {
             >
               清除筛选
             </button>
-          ) : (
-            <p className="mt-1">{EMPTY_TEXT[kind][1]}</p>
-          )}
+          ) : null}
         </div>
       ) : (
         <ul className="grid gap-3">

@@ -37,9 +37,7 @@ function LoginView({ onSkip }: { onSkip?: () => void } = {}) {
           <span className="text-2xl font-bold tracking-tight">爱之歌·食记</span>
         </div>
         <div className="card grid gap-3 p-5">
-          <p className="text-sm text-stone-500 dark:text-stone-400">
-            登录后记录会自动保存到云端，换设备登录同一账号即可恢复。账号请联系群主创建。
-          </p>
+          <p className="text-sm text-stone-500 dark:text-stone-400">账号请联系群主创建。</p>
           <label className="grid gap-1">
             <span className="text-xs font-medium text-stone-500 dark:text-stone-400">用户名</span>
             <input
@@ -89,13 +87,8 @@ function LoginView({ onSkip }: { onSkip?: () => void } = {}) {
           >
             跳过登录，直接记录
           </Button>
-          <p className="mt-2 text-xs text-stone-400">
-            不登录也能正常记录和估算热量，但数据只保存在本机浏览器里，换设备或清理浏览器后会丢失。之后可在「设置」里随时登录，本地记录会自动上传云端。
-          </p>
+          <p className="mt-2 text-xs text-stone-400">不登录时，数据只保存在本机。</p>
         </div>
-        <p className="mt-4 text-center text-xs text-stone-400">
-          你的记录只属于你自己：别人看不到，数据加密隔离存储。
-        </p>
       </div>
     </div>
   );

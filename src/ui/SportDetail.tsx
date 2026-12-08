@@ -134,31 +134,31 @@ export function SportDetail({ uid, date, id }: { uid: string; date: string; id: 
         </div>
       </div>
 
-      <section className="card grid gap-3 p-4">
-        {c.photo ? (
-          <button
-            type="button"
-            aria-label="查看大图"
-            className="w-full rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
-            onClick={() => {
-              const photo = c.photo;
-              if (photo) lb.open(photo);
-            }}
-          >
-            <img
-              src={c.photo}
-              alt="运动照片"
-              className="w-full cursor-zoom-in rounded-xl object-cover"
-            />
-          </button>
-        ) : null}
-        {c.note ? (
-          <p className="text-sm break-words text-stone-700 dark:text-stone-200">{c.note}</p>
-        ) : null}
-        {!c.photo && !c.note ? (
-          <p className="text-sm text-stone-500 dark:text-stone-400">这次没有写备注，也没有照片。</p>
-        ) : null}
-      </section>
+      {/* 没有照片也没有备注时整张卡片不显示（头部已经写了是谁、什么运动、什么时候） */}
+      {c.photo || c.note ? (
+        <section className="card grid gap-3 p-4">
+          {c.photo ? (
+            <button
+              type="button"
+              aria-label="查看大图"
+              className="w-full rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
+              onClick={() => {
+                const photo = c.photo;
+                if (photo) lb.open(photo);
+              }}
+            >
+              <img
+                src={c.photo}
+                alt="运动照片"
+                className="w-full cursor-zoom-in rounded-xl object-cover"
+              />
+            </button>
+          ) : null}
+          {c.note ? (
+            <p className="text-sm break-words text-stone-700 dark:text-stone-200">{c.note}</p>
+          ) : null}
+        </section>
+      ) : null}
 
       {/* 这一条的评价区：和某一餐的评价一样，写在这里的就是对这一次运动的评价 */}
       <div className="mt-4">
@@ -168,7 +168,6 @@ export function SportDetail({ uid, date, id }: { uid: string; date: string; id: 
           entryId={sportCommentKey(c.id)}
           hasEntries
           selfView={self}
-          emptyText="还没有评价。夸夸TA这次运动吧。"
         />
       </div>
 

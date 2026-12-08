@@ -151,9 +151,7 @@ export function Edit({ id }: { id: string }) {
         </Button>
       </PageTitle>
       <section className="card grid gap-2">
-        <h2 className="text-sm font-semibold">
-          照片（{photoCount} 张{photos.photo ? "，第一张为主图" : ""}）
-        </h2>
+        <h2 className="text-sm font-semibold">照片（{photoCount} 张）</h2>
         {photoCount ? (
           <div className="grid grid-cols-3 gap-2">
             {photos.photo ? (
@@ -167,9 +165,7 @@ export function Edit({ id }: { id: string }) {
               />
             ))}
           </div>
-        ) : (
-          <p className="text-xs text-stone-400">这条记录还没有照片，点下面补拍一张。</p>
-        )}
+        ) : null}
         {photoCount < 9 ? (
           <button
             type="button"
@@ -189,9 +185,7 @@ export function Edit({ id }: { id: string }) {
             e.target.value = "";
           }}
         />
-        <p className="text-[11px] text-stone-400">
-          点照片上的 × 可删除；增删照片后需点下方「保存修改」生效。
-        </p>
+        <p className="text-[11px] text-stone-400">增删照片后需点「保存修改」才生效。</p>
       </section>
       <MealEditor
         draft={draft}

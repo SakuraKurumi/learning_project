@@ -184,10 +184,7 @@ export function Goals() {
 
   return (
     <>
-      <PageTitle
-        title="目标设置"
-        subtitle="填写你的基本情况，AI 会为你推荐每日热量和营养目标，你也可以随时手动微调。"
-      />
+      <PageTitle title="目标设置" />
 
       <section className="card grid gap-4">
         <h2 className="font-semibold">个人资料</h2>
@@ -326,13 +323,13 @@ export function Goals() {
                   ))}
                 </div>
               </div>
-              <p className="text-xs leading-relaxed text-stone-500 dark:text-stone-400">
-                {hasTarget
-                  ? weeksToTarget > 0
-                    ? `按 ${fmtRate(paceRate)} kg/周，从 ${profile.weightKg}kg 到 ${profile.targetWeightKg}kg 约需 ${Math.ceil(weeksToTarget)} 周，预计 ${etaText} 达成。`
-                    : "目标体重和当前一致，可以直接保存。"
-                  : `按 ${fmtRate(paceRate)} kg/周计算热量差；填写目标体重后可看到进度和预计达成时间。`}
-              </p>
+              {/* 填了目标体重、而且还没达到时，才说一句大约要多久 */}
+              {hasTarget && weeksToTarget > 0 ? (
+                <p className="text-xs leading-relaxed text-stone-500 dark:text-stone-400">
+                  按 {fmtRate(paceRate)} kg/周，约需 {Math.ceil(weeksToTarget)} 周，预计 {etaText}{" "}
+                  达成
+                </p>
+              ) : null}
               {clampedByFloor ? (
                 <Notice tone="warn">
                   这个节奏算出 {unclampedKcal} 千卡，低于安全底线，已按 {baseline.kcal} 千卡兜底。
@@ -351,16 +348,14 @@ export function Goals() {
           <span className="label">补充给 AI 的说明</span>
           <textarea
             className="input min-h-20"
-            placeholder="例如：“每周力量训练 4 次”、“不吃香菜和内脏”、“想在夏天前慢慢减掉 5 公斤”…"
+            placeholder="选填"
             value={profile.notes}
             onChange={(e) => set("notes", e.target.value)}
           />
         </label>
         <p className="text-sm text-stone-600 dark:text-stone-300">
-          每日维持热量估算：{" "}
-          <strong className="num">{Math.round(maintenanceKcal(profile))} 千卡</strong>
-          （Mifflin–St Jeor 公式）。对应当前目标的基础推荐：{" "}
-          <span className="num">{baseline.kcal} 千卡</span>。
+          维持热量约 <strong className="num">{Math.round(maintenanceKcal(profile))} 千卡</strong> ·
+          基础推荐 <span className="num">{baseline.kcal} 千卡</span>
         </p>
         <div className="flex flex-wrap gap-2">
           <Button
@@ -533,11 +528,7 @@ function WeightCheckIn({
               </span>
             ) : null}
           </>
-        ) : (
-          <span className="text-xs text-stone-400">
-            还没有体重记录，输入今天的体重开始打卡（同时更新你的当前体重）。
-          </span>
-        )}
+        ) : null}
       </div>
     </section>
   );

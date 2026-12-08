@@ -81,9 +81,6 @@ export function Peers({ uid, date }: { uid?: string | undefined; date?: string |
     return (
       <div className="card mt-2 grid gap-3 text-center">
         <p className="font-medium">登录后才可以查看群友的记录</p>
-        <p className="text-sm text-stone-500 dark:text-stone-400">
-          群友的记录只在小圈子内互相可见。登录账号即可互相监督、互相加油；不登录也可以继续记录，数据只存在本机。
-        </p>
         <div className="flex flex-wrap items-center justify-center gap-2">
           <Button onClick={() => window.dispatchEvent(new Event("open-login"))}>去登录</Button>
           <Button variant="ghost" onClick={() => go({ name: "day" })}>
@@ -155,7 +152,7 @@ function PeerList() {
   if (peers.length === 0)
     return (
       <div className="card text-center text-sm text-stone-500 dark:text-stone-400">
-        还没有人公开记录。想被监督的话，去「个人资料」里打开「公开我的饮食记录」。
+        还没有人公开记录。
       </div>
     );
 
@@ -239,7 +236,7 @@ function FeedbackList() {
   if (items.length === 0)
     return (
       <div className="card text-center text-sm text-stone-500 dark:text-stone-400">
-        还没有人评价你的记录。公开记录并坚持打卡，群友会来给你加油的。
+        还没有收到评价。
       </div>
     );
   return (
@@ -630,9 +627,8 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
           <PeerSportCard peerUid={peerUid} date={date} today={today} />
 
           {date > today ? (
-            <section className="card mt-4 grid gap-1 p-4 text-center text-sm text-stone-500 dark:text-stone-400">
+            <section className="card mt-4 p-4 text-center text-sm text-stone-500 dark:text-stone-400">
               <p>这天还没到。</p>
-              <p>到时候再来看看 TA 吃了什么、留言监督。</p>
             </section>
           ) : (
             <Comments
@@ -664,15 +660,12 @@ export function Comments({
   entryId,
   hasEntries,
   selfView,
-  emptyText,
 }: {
   targetUid: string;
   dateKey: string;
   entryId?: string | undefined;
   hasEntries: boolean;
   selfView?: boolean | undefined;
-  /** 还没有评价时的那句话；不给就用默认的（写给某一餐的）。看自己的记录时不用这句，换成写给自己的。 */
-  emptyText?: string | undefined;
 }) {
   const { cloud } = useApp();
   const entryMode = !!entryId;
@@ -817,15 +810,7 @@ export function Comments({
       ) : null}
       <textarea
         className="input min-h-16 w-full resize-none py-2"
-        placeholder={
-          replyTo
-            ? `回复 ${replyTo.name}…`
-            : selfView
-              ? "自己也写一句，比如记录一下当时的感受"
-              : hasEntries
-                ? "写一句评价，会提醒对方来看"
-                : "提醒 TA 记一下今天吃了什么…"
-        }
+        placeholder={replyTo ? `回复 ${replyTo.name}…` : "写评价…"}
         value={text}
         maxLength={200}
         rows={2}
@@ -857,9 +842,8 @@ export function Comments({
         >
           <Icon name="image" />
         </Button>
-        <span className="flex-1 text-xs text-stone-400">
-          {error ?? (selfView ? "自己写的，不会给自己发提醒" : "对方会收到提醒")}
-        </span>
+        {/* 这里只在出错时显示原因；平时空着，占位把「发送」推到右边 */}
+        <span className="flex-1 text-xs text-stone-400">{error}</span>
         <Button busy={busy} disabled={!text.trim()} icon="send" onClick={() => void send()}>
           发送
         </Button>
@@ -975,20 +959,14 @@ export function Comments({
         {old.length > 0 ? (
           <section className="card mt-4 grid gap-3 p-4">
             <h2 className="font-semibold">早前的评价（{old.length}）</h2>
-            <p className="text-xs text-stone-500 dark:text-stone-400">
-              这些是改版前按「整天」写的评价，只能看。现在的评价都挂在具体某一餐下面。
-            </p>
             <ul className="grid gap-4">{old.map((c) => renderThread(c, false))}</ul>
           </section>
         ) : null}
         {canInteract && !hasEntries && nudges.length === 0 ? (
-          <section className="card mt-4 grid gap-2.5 p-4 text-sm text-stone-500 dark:text-stone-400">
-            <p>TA 这天还没有记录。留言催催 TA，对方会收到提醒。</p>
-            <div>
-              <Button variant="secondary" icon="send" busy={busy} onClick={() => void nudge()}>
-                催 TA 记录
-              </Button>
-            </div>
+          <section className="card mt-4 p-4">
+            <Button variant="secondary" icon="send" busy={busy} onClick={() => void nudge()}>
+              催 TA 记录
+            </Button>
           </section>
         ) : null}
       </>
@@ -1002,13 +980,7 @@ export function Comments({
         <h2 className="font-semibold">评价（{items?.length ?? 0}）</h2>
         {items && items.length > 0 ? (
           <ul className="grid gap-4">{roots.map((c) => renderThread(c, true))}</ul>
-        ) : (
-          <p className="text-sm text-stone-500 dark:text-stone-400">
-            {selfView
-              ? "还没有评价。自己也可以先写一句，不会给自己发提醒。"
-              : (emptyText ?? "还没有评价。夸夸TA这餐吃得不错，或者提醒一句少吃点零食。")}
-          </p>
-        )}
+        ) : null}
       </section>
 
       {/* 非回复状态：输入框吸底在页面底部；回复时就地出现在目标评价下方 */}

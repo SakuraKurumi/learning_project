@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { AiError, canSearch } from "../ai/call";
+import { AiError } from "../ai/call";
 import { coachReply } from "../ai/coach";
 import { dayKey, weekStart } from "../data/dates";
 import * as db from "../data/db";
@@ -209,7 +209,6 @@ export function Coach({ ask }: { ask?: string | undefined }) {
   }
 
   const busy = streaming !== null;
-  const searches = canSearch(settings);
   const unanswered = messages.at(-1)?.role === "user";
   // On a touch keyboard Enter makes a new line; the send button sends.
   const enterSends = !window.matchMedia("(pointer: coarse)").matches;
@@ -249,12 +248,7 @@ export function Coach({ ask }: { ask?: string | undefined }) {
 
   return (
     <div className="flex min-h-[calc(100dvh-11rem)] flex-col">
-      <PageTitle
-        title="AI 教练"
-        subtitle={
-          searches ? "了解你的目标和本周饮食记录，并支持联网搜索。" : "了解你的目标和本周饮食记录。"
-        }
-      >
+      <PageTitle title="AI 教练">
         {messages.length === 0 ? null : confirmClear ? (
           <div className="flex items-center gap-1">
             <span className="mr-1 text-sm text-stone-600 dark:text-stone-300">
@@ -292,7 +286,6 @@ export function Coach({ ask }: { ask?: string | undefined }) {
       <div className="flex-1 space-y-3" role="log" aria-label="对话记录" aria-busy={busy}>
         {messages.length === 0 && !busy ? (
           <div className="grid gap-2">
-            <p className="text-sm text-stone-500 dark:text-stone-400">试试这样问：</p>
             <div className="flex flex-wrap gap-2">
               {STARTERS.map((s) => (
                 <button
@@ -334,7 +327,7 @@ export function Coach({ ask }: { ask?: string | undefined }) {
           ref={composer}
           rows={1}
           className="max-h-40 min-w-0 flex-1 resize-none bg-transparent px-2 py-1.5 text-base outline-none placeholder:text-stone-400 sm:text-sm dark:placeholder:text-stone-500"
-          placeholder="问问饮食搭配、热量分析或减脂建议…"
+          placeholder="问点什么…"
           value={input}
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={(e) => {

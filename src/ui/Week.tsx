@@ -155,14 +155,7 @@ export function Week({ date }: { date?: string | undefined }) {
           unit="天"
           progress={week.logged / 7}
         />
-        <StatCard
-          icon="medal"
-          label="连续打卡"
-          accent="purple"
-          value={`${streakDays}`}
-          unit="天"
-          note={streakDays > 0 ? "保持住，别断更" : "今天记一餐就开始"}
-        />
+        <StatCard icon="medal" label="连续打卡" accent="purple" value={`${streakDays}`} unit="天" />
       </div>
 
       <section className="card mt-4" aria-label="每日热量">

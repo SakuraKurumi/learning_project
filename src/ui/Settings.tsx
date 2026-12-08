@@ -55,9 +55,6 @@ function AppearanceSection() {
           </button>
         ))}
       </div>
-      <p className="text-xs text-stone-500 dark:text-stone-400">
-        护眼米黄、护眼绿适合晚上或觉得白底晃眼时用；跟随系统会随手机深浅色模式自动切换。
-      </p>
     </section>
   );
 }
@@ -120,10 +117,7 @@ export function Settings() {
 
   return (
     <>
-      <PageTitle
-        title="设置"
-        subtitle="默认用群主配置好的豆包（经云端代理，Key 不在本机）。也可以换成自己的模型：填接口地址、模型名和 Key。"
-      />
+      <PageTitle title="设置" />
 
       <AppearanceSection />
 
@@ -131,7 +125,7 @@ export function Settings() {
         <h2 className="font-semibold">AI 模型</h2>
 
         <div className="grid gap-2">
-          <span className="label">常用预设（帮你填好接口地址和模型名，可以再改）</span>
+          <span className="label">常用预设</span>
           <div className="flex flex-wrap gap-2">
             {VENDOR_PRESETS.map((p) => (
               <button
@@ -145,9 +139,6 @@ export function Settings() {
               </button>
             ))}
           </div>
-          <p className="text-xs text-stone-500 dark:text-stone-400">
-            只有豆包在本应用里实测过；其他厂商的地址和模型名来自各家官方文档，没有在本应用里测过。
-          </p>
         </div>
         <label>
           <span className="label">接口地址（兼容 OpenAI 格式）</span>
@@ -159,7 +150,7 @@ export function Settings() {
           />
         </label>
         <label>
-          <span className="label">模型名称（要选支持识图的）</span>
+          <span className="label">模型名称</span>
           <input
             className="input"
             placeholder="doubao-seed-2-1-lite-260915"
@@ -169,7 +160,7 @@ export function Settings() {
         </label>
 
         <label>
-          <span className="label">API Key（默认豆包已代填；用其他厂商请换成自己的 Key）</span>
+          <span className="label">API Key</span>
           <input
             className="input font-mono"
             type="password"
@@ -186,7 +177,7 @@ export function Settings() {
             checked={d.rememberKey}
             onChange={(e) => llm.setRememberKey(e.target.checked)}
           />
-          在本设备记住 API Key（加密保存）。不勾选则关闭标签页后自动清除。
+          在本设备记住 API Key
         </label>
 
         <label>
@@ -249,9 +240,7 @@ export function Settings() {
           )
         ) : null}
         {settings ? (
-          <p className="text-xs text-stone-500">
-            照片和语音会直接发往你的模型。语音说明：{voiceLabel(voiceRoute(settings))}
-          </p>
+          <p className="text-xs text-stone-500">{voiceLabel(voiceRoute(settings))}</p>
         ) : null}
       </section>
 
@@ -539,8 +528,7 @@ ${cards || '<div class="empty">还没有记录</div>'}
     <section className="card mt-7 grid gap-3">
       <h2 className="font-semibold">数据与备份</h2>
       <p className="text-sm text-stone-600 dark:text-stone-300">
-        记录、个人资料和目标存在云端账号里（登录时自动同步），本机同时保留一份离线可用，当前共{" "}
-        {entries.length} 条饮食记录。下面的删除只清空本机数据，云端不受影响，重新登录会自动恢复。
+        当前共 {entries.length} 条饮食记录。
       </p>
       <div className="flex flex-wrap items-center gap-2">
         {/* 导出格式下拉框：选中即下载 */}
@@ -585,10 +573,6 @@ ${cards || '<div class="empty">还没有记录</div>'}
           }}
         />
       </div>
-      <p className="text-xs text-stone-500 dark:text-stone-400">
-        图文报表=手机直接看记录和照片；Excel/CSV=纯数据表格（不含照片）；JSON
-        备份=换手机完整恢复（含照片）。
-      </p>
       {confirmReset ? (
         <div className="flex flex-wrap gap-2">
           <Button
@@ -630,13 +614,9 @@ function CloudAccount() {
         <>
           <p className="text-sm text-stone-600 dark:text-stone-300">
             已登录 <strong>{cloud.user.username}</strong>
-            ，数据自动保存到云端；换手机或清缓存后，用同一账号登录即可恢复。
             {cloud.lastSync
-              ? `上次同步：${new Date(cloud.lastSync).toLocaleString("zh-CN")}。`
+              ? ` · 上次同步：${new Date(cloud.lastSync).toLocaleString("zh-CN")}`
               : ""}
-          </p>
-          <p className="text-xs text-stone-400">
-            改昵称点首页头像即可；修改密码需要绑定手机或邮箱，暂时请联系群主在后台重置。
           </p>
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="secondary" busy={cloud.syncing} onClick={() => void cloudSyncNow()}>
@@ -650,14 +630,8 @@ function CloudAccount() {
         </>
       ) : (
         <>
-          {cloud.localMode ? (
-            <Notice>
-              当前未登录（本地模式）：记录只保存在本机浏览器。登录后本地记录会自动合并上传云端。
-            </Notice>
-          ) : null}
-          <p className="text-sm text-stone-600 dark:text-stone-300">
-            登录后数据自动保存到云端，换手机、清缓存都不怕。账号请联系群主创建。
-          </p>
+          {cloud.localMode ? <Notice>当前未登录（本地模式）</Notice> : null}
+          <p className="text-sm text-stone-600 dark:text-stone-300">账号请联系群主创建。</p>
           <div className="grid gap-2 sm:grid-cols-2">
             <input
               className="input"
