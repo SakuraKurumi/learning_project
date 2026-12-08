@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { analyzeMeal } from "../ai/meal";
 import { preparePhoto } from "../ai/image";
 import { NOT_STORED } from "../data/db";
+import { ConfirmDialog, afterConfirm } from "./Confirm";
 import { Button, Notice, PageTitle } from "./kit";
 import { toAnswer } from "./Log";
 import { type Draft, MealEditor } from "./MealEditor";
@@ -52,6 +53,8 @@ export function Edit({ id }: { id: string }) {
   );
   const [busy, setBusy] = useState<"save" | "fix" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** 点了「删除」、正在等确认 */
+  const [askRemove, setAskRemove] = useState(false);
   const addInput = useRef<HTMLInputElement>(null);
 
   if (!entry || !draft) {
@@ -137,19 +140,26 @@ export function Edit({ id }: { id: string }) {
   return (
     <>
       <PageTitle title="编辑饮食记录" subtitle={entry.input ? `“${entry.input}”` : undefined}>
-        <Button
-          variant="danger"
-          icon="trash"
-          onClick={() => {
-            if (!window.confirm("确定删除这条饮食记录？删除后无法恢复。")) return;
-            void removeEntry(entry.id).then(() =>
-              go({ name: "day", date: entry.date }, { replace: true }),
-            );
-          }}
-        >
+        <Button variant="danger" icon="trash" onClick={() => setAskRemove(true)}>
           删除
         </Button>
       </PageTitle>
+      {askRemove ? (
+        <ConfirmDialog
+          title="删除这条记录？"
+          message={`确定删除「${entry.title}」这条记录？删除后无法恢复。`}
+          onConfirm={() => {
+            setAskRemove(false);
+            // 等确认框占的那层历史退掉，再把本页换成这一天的页面（这样返回时不会回到已经删掉的记录上）
+            afterConfirm(() => {
+              void removeEntry(entry.id).then(() =>
+                go({ name: "day", date: entry.date }, { replace: true }),
+              );
+            });
+          }}
+          onClose={() => setAskRemove(false)}
+        />
+      ) : null}
       <section className="card grid gap-2">
         <h2 className="text-sm font-semibold">照片（{photoCount} 张）</h2>
         {photoCount ? (

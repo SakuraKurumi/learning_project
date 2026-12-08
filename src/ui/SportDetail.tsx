@@ -12,7 +12,7 @@ import {
   type SportCheckinDetail,
   sportCommentKey,
 } from "../cloud/sport";
-import { ConfirmDialog } from "./Confirm";
+import { ConfirmDialog, afterConfirm } from "./Confirm";
 import { Lightbox, useLightbox } from "./Lightbox";
 import { Avatar, Comments } from "./Peers";
 import { SPORT_CHECKIN_REMOVED, SPORT_CHECKIN_UPDATED, openSportCheckinEdit } from "./SportSheet";
@@ -86,26 +86,6 @@ export function SportDetail({ uid, date, id }: { uid: string; date: string; id: 
     else go(self ? { name: "sport" } : { name: "peers", uid, date }, { replace: true });
   }
 
-  /** 删除确认框占的那层历史是异步退掉的：等它退掉再往回走，不然会一次退两页（删除请求回来时它一般早就退完了，这里只是保险）。 */
-  function backAfterConfirm() {
-    const step = () => back();
-    if (!history.state?.confirm) {
-      step();
-      return;
-    }
-    let timer: number | undefined;
-    const onPop = () => {
-      window.clearTimeout(timer);
-      step();
-    };
-    // 万一那层一直没退（个别环境），也不能停在已经删掉的那一条上
-    timer = window.setTimeout(() => {
-      window.removeEventListener("popstate", onPop);
-      step();
-    }, 600);
-    window.addEventListener("popstate", onPop, { once: true });
-  }
-
   /** 删除成功：回到来的那一页。那一页的缓存已经就地改好（运动页、动态页、群友页），不用再查。 */
   async function doRemove(c: SportCheckinDetail) {
     setAskRemove(false);
@@ -116,7 +96,8 @@ export function SportDetail({ uid, date, id }: { uid: string; date: string; id: 
       window.dispatchEvent(
         new CustomEvent(SPORT_CHECKIN_REMOVED, { detail: { id: c.id, checkin: c } }),
       );
-      backAfterConfirm();
+      // 等删除确认框占的那层历史退掉再往回走，不然会一次退两页（删除请求回来时它一般早就退完了）
+      afterConfirm(back);
     } catch (err) {
       setActionError(
         err instanceof TypeError

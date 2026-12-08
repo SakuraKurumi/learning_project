@@ -10,6 +10,7 @@ import { dayKey, relativeDay } from "../data/dates";
 import { NOT_STORED } from "../data/db";
 import { type Entry, type EntrySource, MEAL_TYPES, type MealType, newId } from "../data/model";
 import { entryTotals } from "../data/stats";
+import { ConfirmDialog } from "./Confirm";
 import { Button, Icon, type IconName, Notice, PageTitle } from "./kit";
 import { type Draft, MealEditor } from "./MealEditor";
 import { go } from "./router";
@@ -166,6 +167,8 @@ export function Log({ date }: { date?: string | undefined }) {
   const day = date ?? dayKey();
   // 未来日期兜底：正常界面不会走到这里，防止 URL 强行传入
   const future = day > dayKey();
+  /** 点了「再记一次」、而且上面还有没保存的内容：正在等确认要不要覆盖的那一条旧记录 */
+  const [askRelog, setAskRelog] = useState<Entry | null>(null);
 
   const { mode, text, mealType, photo, extra, busy, error, answer, draft, source } = st;
 
@@ -194,11 +197,16 @@ export function Log({ date }: { date?: string | undefined }) {
     setLog({ extra: store.extra.filter((x) => x !== p) });
   }
 
-  /** 最近吃过：把旧记录的内容带进确认编辑流程，作为今天的新记录（新 ID、当前时间）。 */
+  /** 最近吃过：把旧记录的内容带进确认编辑流程，作为今天的新记录（新 ID、当前时间）。上面还有没保存的内容时先问一句。 */
   function relog(e: Entry) {
     if (draft || text.trim() || photo || extra.length) {
-      if (!window.confirm("当前输入的内容还未保存，再记一次会覆盖它。确定吗？")) return;
+      setAskRelog(e);
+      return;
     }
+    applyRelog(e);
+  }
+
+  function applyRelog(e: Entry) {
     if (store.photo) URL.revokeObjectURL(store.photo.url);
     for (const p of store.extra) URL.revokeObjectURL(p.url);
     setLog({
@@ -658,6 +666,20 @@ export function Log({ date }: { date?: string | undefined }) {
             ))}
           </ul>
         </div>
+      ) : null}
+
+      {askRelog ? (
+        <ConfirmDialog
+          title="覆盖当前内容？"
+          message="上面填的内容还没保存，再记一次会把它覆盖掉。"
+          confirmLabel="覆盖"
+          onConfirm={() => {
+            const e = askRelog;
+            setAskRelog(null);
+            if (e) applyRelog(e);
+          }}
+          onClose={() => setAskRelog(null)}
+        />
       ) : null}
     </>
   );

@@ -5,6 +5,7 @@ import { type Entry, MEAL_TYPES } from "../data/model";
 import { dayTotals, entryTotals } from "../data/stats";
 import { getStoredAvatar, onAvatarChange } from "../cloud/avatar";
 import * as tcb from "../cloud/tcb";
+import { ConfirmDialog } from "./Confirm";
 import { DateNav } from "./DateNav";
 import { Button, Icon, MacroBars, MacroLine, Ring } from "./kit";
 import { ProfileModal } from "./ProfileModal";
@@ -55,10 +56,7 @@ function MealRow({ entry, onDelete }: { entry: Entry; onDelete: () => void }) {
       </div>
       <button
         type="button"
-        onClick={() => {
-          if (!window.confirm(`确定删除「${entry.title}」这条记录？删除后无法恢复。`)) return;
-          onDelete();
-        }}
+        onClick={onDelete}
         className="rounded-lg p-2 text-stone-400 transition hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950"
         aria-label={`删除 ${entry.title}`}
       >
@@ -90,6 +88,8 @@ export function Day({ date }: { date?: string | undefined }) {
   }, []);
   const estimating = !!log.busy && log.busy !== "保存中…";
   const [profileOpen, setProfileOpen] = useState(false);
+  /** 点了垃圾桶、正在等确认的那一条 */
+  const [askRemove, setAskRemove] = useState<Entry | null>(null);
 
   return (
     <>
@@ -190,7 +190,7 @@ export function Day({ date }: { date?: string | undefined }) {
                 </div>
                 <ul className="divide-y divide-stone-100 dark:divide-stone-800">
                   {list.map((e) => (
-                    <MealRow key={e.id} entry={e} onDelete={() => void removeEntry(e.id)} />
+                    <MealRow key={e.id} entry={e} onDelete={() => setAskRemove(e)} />
                   ))}
                 </ul>
               </div>
@@ -199,6 +199,17 @@ export function Day({ date }: { date?: string | undefined }) {
         )}
       </section>
       <ProfileModal open={profileOpen} onClose={() => setProfileOpen(false)} />
+      {askRemove ? (
+        <ConfirmDialog
+          title="删除这条记录？"
+          message={`确定删除「${askRemove.title}」这条记录？删除后无法恢复。`}
+          onConfirm={() => {
+            void removeEntry(askRemove.id);
+            setAskRemove(null);
+          }}
+          onClose={() => setAskRemove(null)}
+        />
+      ) : null}
     </>
   );
 }

@@ -9,6 +9,28 @@ import { Button } from "./kit";
 const DANGER_BUTTON =
   "inline-flex items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-500 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-rose-500 dark:text-stone-950 dark:hover:bg-rose-400";
 
+/**
+ * 点了确认框的「确认」之后如果要马上跳转（返回上一页、换成别的页面），用这个。
+ * 确认框占的那层历史是异步退掉的：不等它退掉就跳，会跳错（比如一次退两页，或者把要去的页面替换掉的是那一层）。
+ */
+export function afterConfirm(then: () => void): void {
+  if (!history.state?.confirm) {
+    then();
+    return;
+  }
+  let timer: number | undefined;
+  const onPop = () => {
+    window.clearTimeout(timer);
+    then();
+  };
+  // 万一那层一直没退（个别环境），也不能卡住不跳
+  timer = window.setTimeout(() => {
+    window.removeEventListener("popstate", onPop);
+    then();
+  }, 600);
+  window.addEventListener("popstate", onPop, { once: true });
+}
+
 export function ConfirmDialog({
   title,
   message,
