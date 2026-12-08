@@ -111,12 +111,12 @@ export function Day({ date }: { date?: string | undefined }) {
                 </span>
               )}
             </button>
-            <p className="text-sm text-stone-300 dark:text-stone-400">
+            <p className="text-sm text-stone-500 dark:text-stone-400">
               {displayName}，今天也要好好吃饭呀
             </p>
           </>
         ) : (
-          <p className="text-sm text-stone-300 dark:text-stone-400">今天也要好好吃饭呀</p>
+          <p className="text-sm text-stone-500 dark:text-stone-400">今天也要好好吃饭呀</p>
         )}
       </div>
 
