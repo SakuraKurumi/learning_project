@@ -2,8 +2,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { AiError } from "../ai/call";
-import { coachReply } from "../ai/coach";
+import { AiError } from "../ai/error";
+import type { coachReply } from "../ai/coach";
 import { dayKey, weekStart } from "../data/dates";
 import * as db from "../data/db";
 import { type AnswerEnd, type ChatMessage, newId } from "../data/model";
@@ -64,7 +64,9 @@ const coachRun = {
     this.abort = new AbortController();
     this.set({ error: null, streaming: "", searching: false });
     try {
-      const a = await coachReply({ settings, signal: this.abort.signal }, context, history, {
+      // AI 这一块按需加载（同 Log 页）：第一次和教练说话才下载
+      const { coachReply: send } = await import("../ai/coach");
+      const a = await send({ settings, signal: this.abort.signal }, context, history, {
         onText: (t) => this.set({ searching: false, streaming: t }),
         onSearch: () => this.set({ searching: true }),
       });

@@ -5,7 +5,7 @@
  * Voxtral, Groq…) and then to the model as text.
  */
 import { type LlmSettings, transcribe, transcriptionProblem } from "llm-connect";
-import { aiError } from "./call";
+import { aiError } from "./error";
 import { capabilitiesOf } from "./settings";
 
 export type VoiceRoute = "audio" | "transcribe";

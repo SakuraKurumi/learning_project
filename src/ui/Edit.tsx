@@ -1,6 +1,5 @@
 /** Change a saved meal by hand, or ask the AI to correct it. */
 import { useEffect, useRef, useState } from "react";
-import { analyzeMeal } from "../ai/meal";
 import { preparePhoto } from "../ai/image";
 import { NOT_STORED } from "../data/db";
 import { ConfirmDialog } from "./Confirm";
@@ -121,6 +120,8 @@ export function Edit({ id }: { id: string }) {
           })),
       );
       const main = imgs[0];
+      // AI 这一块按需加载（同 Log 页），进编辑页不下载
+      const { analyzeMeal } = await import("../ai/meal");
       const a = await analyzeMeal(
         { settings },
         {

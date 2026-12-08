@@ -1,9 +1,8 @@
 /** The shell: header, navigation (a bottom bar on phones), and the current view. */
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { modelLabel } from "../ai/settings";
 import { getStoredAvatar, onAvatarChange } from "../cloud/avatar";
 import * as tcb from "../cloud/tcb";
-import { Coach } from "./Coach";
 import { Day } from "./Day";
 import { Edit } from "./Edit";
 import { EntryDetail } from "./EntryDetail";
@@ -105,6 +104,9 @@ const NAV: { route: Route; label: string; icon: IconName; match: Route["name"][]
   { route: { name: "peers" }, label: "群友", icon: "users", match: ["peers"] },
 ];
 
+/** AI 教练页带着一整套 Markdown 渲染，按需加载：第一次进教练页才下载。 */
+const Coach = lazy(() => import("./Coach").then((m) => ({ default: m.Coach })));
+
 function View({ route }: { route: Route }) {
   switch (route.name) {
     case "log":
@@ -116,7 +118,17 @@ function View({ route }: { route: Route }) {
     case "goals":
       return <Goals />;
     case "coach":
-      return <Coach ask={route.ask} />;
+      return (
+        <Suspense
+          fallback={
+            <div className="grid place-items-center py-24 text-stone-400">
+              <Spinner className="size-6" />
+            </div>
+          }
+        >
+          <Coach ask={route.ask} />
+        </Suspense>
+      );
     case "peers":
       return <Peers uid={route.uid} date={route.date} />;
     case "entry":

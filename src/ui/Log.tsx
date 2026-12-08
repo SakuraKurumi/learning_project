@@ -1,9 +1,9 @@
 /** Log a meal by text, photo or voice: the AI estimates it, you check it, it is saved. */
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { LlmSettings } from "llm-connect";
-import { AiError } from "../ai/call";
+import { AiError } from "../ai/error";
 import { preparePhoto } from "../ai/image";
-import { analyzeMeal, type MealInput, type ModelImage } from "../ai/meal";
+import type { MealInput, ModelImage } from "../ai/meal";
 import type { MealAnswer } from "../ai/schema";
 import { NO_VOICE, toWav, transcribeVoice, voiceLabel, voiceRoute } from "../ai/voice";
 import { dayKey, relativeDay } from "../data/dates";
@@ -92,6 +92,8 @@ export function useLogStore(): LogState {
 async function estimate(settings: LlmSettings, input: MealInput, from: EntrySource, day: string) {
   setLog({ error: null, busy: input.previous ? "正在修正估算…" : "正在估算热量…" });
   try {
+    // AI 这一块（模型 SDK、参数校验）体积很大，按需加载：点到「开始估算 / 修正」才下载
+    const { analyzeMeal } = await import("../ai/meal");
     const a = await analyzeMeal(
       { settings },
       { ...input, ...(store.mealType !== "auto" ? { mealType: store.mealType } : {}) },

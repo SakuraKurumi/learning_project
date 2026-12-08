@@ -1,6 +1,5 @@
 /** Your profile, and daily goals proposed by the AI or set by hand. */
 import { useEffect, useMemo, useState } from "react";
-import { suggestGoals } from "../ai/goals";
 import { dayKey, weekStart } from "../data/dates";
 import { NOT_STORED } from "../data/db";
 import { baselineGoals, maintenanceKcal, objectiveKcalDelta, PACE_KG_WEEK } from "../data/energy";
@@ -152,6 +151,8 @@ export function Goals() {
     setError(null);
     try {
       const week = weekSummary(entries, weekStart(dayKey()), savedGoals);
+      // AI 这一块按需加载（同 Log 页）：点「AI 推荐」才下载
+      const { suggestGoals } = await import("../ai/goals");
       setGoals(await suggestGoals({ settings }, profile, baseline, week));
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
