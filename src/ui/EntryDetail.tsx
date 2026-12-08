@@ -27,6 +27,31 @@ function fmtTime(time: number): string {
   return `${d.getMonth() + 1}月${d.getDate()}日 ${hm}`;
 }
 
+/** 单张照片：仓库链接直接用；老数据的本地图（Blob）转临时链接并回收。 */
+function DetailPhoto({
+  photo,
+  className,
+  onOpen,
+}: {
+  photo: Blob | string;
+  className?: string;
+  onOpen: () => void;
+}) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    if (typeof photo === "string") {
+      setSrc(photo);
+      return;
+    }
+    const u = URL.createObjectURL(photo);
+    setSrc(u);
+    return () => URL.revokeObjectURL(u);
+  }, [photo]);
+  return src ? (
+    <img src={src} alt="" loading="lazy" className={className} onClick={onOpen} />
+  ) : null;
+}
+
 export function EntryDetail({ uid, date, id }: { uid: string; date: string; id: string }) {
   const { cloud } = useApp();
   const [info, setInfo] = useState<tcb.PublicDay | null>(null);
@@ -63,10 +88,7 @@ export function EntryDetail({ uid, date, id }: { uid: string; date: string; id: 
     };
   }, [uid, date]);
 
-  const entry = useMemo(
-    () => info?.entries.find((e) => e.id === id),
-    [info, id],
-  );
+  const entry = useMemo(() => info?.entries.find((e) => e.id === id), [info, id]);
   const name = info?.nickname || "群友";
 
   if (loading) {
@@ -143,13 +165,11 @@ export function EntryDetail({ uid, date, id }: { uid: string; date: string; id: 
         {photos.length ? (
           <div className="grid gap-2">
             {photos.map((p, i) => (
-              <img
+              <DetailPhoto
                 key={i}
-                src={p}
-                alt=""
-                loading="lazy"
+                photo={p}
                 className="w-full cursor-zoom-in rounded-xl object-cover"
-                onClick={() => lb.open(p)}
+                onOpen={() => lb.open(typeof p === "string" ? p : URL.createObjectURL(p))}
               />
             ))}
           </div>
@@ -159,7 +179,9 @@ export function EntryDetail({ uid, date, id }: { uid: string; date: string; id: 
             <li key={i} className="flex items-baseline justify-between gap-3 text-sm">
               <span className="min-w-0">
                 <b className="font-medium">{it.name}</b>
-                {it.quantity ? <span className="text-stone-500 dark:text-stone-400"> · {it.quantity}</span> : null}
+                {it.quantity ? (
+                  <span className="text-stone-500 dark:text-stone-400"> · {it.quantity}</span>
+                ) : null}
               </span>
               <span className="num shrink-0 text-xs text-stone-500 dark:text-stone-400">
                 {Math.round(it.kcal)} 千卡
@@ -168,9 +190,15 @@ export function EntryDetail({ uid, date, id }: { uid: string; date: string; id: 
           ))}
         </ul>
         <div className="flex flex-wrap gap-x-3 gap-y-1 border-t border-stone-100 pt-2 text-xs dark:border-stone-800">
-          <span>蛋白 <b className="num">{Math.round(t.protein)}</b> g</span>
-          <span>碳水 <b className="num">{Math.round(t.carbs)}</b> g</span>
-          <span>脂肪 <b className="num">{Math.round(t.fat)}</b> g</span>
+          <span>
+            蛋白 <b className="num">{Math.round(t.protein)}</b> g
+          </span>
+          <span>
+            碳水 <b className="num">{Math.round(t.carbs)}</b> g
+          </span>
+          <span>
+            脂肪 <b className="num">{Math.round(t.fat)}</b> g
+          </span>
         </div>
         {entry.notes ? (
           <p className="rounded-xl bg-stone-100 p-3 text-sm text-stone-600 dark:bg-white/5 dark:text-stone-300">

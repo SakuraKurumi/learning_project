@@ -10,6 +10,7 @@ import { dayKey, relativeDay } from "../data/dates";
 import { NOT_STORED } from "../data/db";
 import { type Entry, type EntrySource, MEAL_TYPES, type MealType, newId } from "../data/model";
 import { entryTotals } from "../data/stats";
+import { storedPhoto } from "../cloud/photos";
 import { ConfirmDialog } from "./Confirm";
 import { Button, Icon, type IconName, Notice, PageTitle } from "./kit";
 import { type Draft, MealEditor } from "./MealEditor";
@@ -31,6 +32,8 @@ const EXAMPLES = [
 
 interface LogPhoto {
   model: ModelImage;
+  /** 1280px 原图：保存时上传到照片仓库。 */
+  file: Blob;
   thumbnail: Blob;
   url: string;
 }
@@ -161,7 +164,7 @@ function useRecorder() {
 }
 
 export function Log({ date }: { date?: string | undefined }) {
-  const { settings, saveEntry, entries } = useApp();
+  const { settings, saveEntry, entries, cloud } = useApp();
   const st = useLogStore();
   const recorder = useRecorder();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -281,8 +284,15 @@ export function Log({ date }: { date?: string | undefined }) {
   async function save(d: Draft) {
     setLog({ busy: "保存中…", error: null });
     const now = Date.now();
+    const id = newId();
+    // 照片传照片仓库拿链接（断网/未登录退回数据链接，之后迁移再搬）
+    const main =
+      source === "photo" && photo ? await storedPhoto(cloud.user?.uid, id, 0, photo) : undefined;
+    const extras = await Promise.all(
+      (source === "photo" ? extra : []).map((p, i) => storedPhoto(cloud.user?.uid, id, i + 1, p)),
+    );
     const kept = await saveEntry({
-      id: newId(),
+      id,
       date: d.date,
       time: d.date === dayKey() ? now : new Date(`${d.date}T12:00:00`).getTime() + (now % 1000),
       mealType: d.mealType,
@@ -292,8 +302,8 @@ export function Log({ date }: { date?: string | undefined }) {
       ...(text.trim() ? { input: text.trim() } : {}),
       ...(d.confidence ? { confidence: d.confidence } : {}),
       ...(d.notes ? { notes: d.notes } : {}),
-      ...(source === "photo" && photo ? { photo: photo.thumbnail } : {}),
-      ...(source === "photo" && extra.length ? { photos: extra.map((p) => p.thumbnail) } : {}),
+      ...(main ? { photo: main } : {}),
+      ...(extras.length ? { photos: extras } : {}),
     }).then(
       () => true,
       () => false,
@@ -687,11 +697,15 @@ export function Log({ date }: { date?: string | undefined }) {
   );
 }
 
-/** 最近吃过列表的缩略图：主图（Blob→临时 URL）或中性占位图标。 */
-function RecentThumb({ photo }: { photo?: Blob | undefined }) {
+/** 最近吃过列表的缩略图：仓库/数据链接直接用，老数据的本地图（Blob→临时 URL）或占位图标。 */
+function RecentThumb({ photo }: { photo?: Blob | string | undefined }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     if (!photo) return;
+    if (typeof photo === "string") {
+      setUrl(photo);
+      return;
+    }
     const u = URL.createObjectURL(photo);
     setUrl(u);
     return () => URL.revokeObjectURL(u);

@@ -1,0 +1,125 @@
+/**
+ * 照片仓库（photos 公开桶，2026-12-08 建）：拍到的照片传到云存储，条目里只存链接。
+ * 链接 = {网关}/v1/storages/object/photos/<uid>/<名字>.jpg，公开桶看图不用登录；
+ * 上传/删除走本人登录态，数据库策略只允许动自己 <uid>/ 目录下的文件。
+ */
+import { photoDataUrl } from "../data/db";
+import { fromBase64 } from "../data/sync";
+import type { Entry } from "../data/model";
+import { authedFetch, GATEWAY } from "./tcb";
+
+const BUCKET = "photos";
+
+/** 存储里这张照片的公开链接（<img> 直接用，不用登录）。 */
+export function photoUrl(path: string): string {
+  return `${GATEWAY}/v1/storages/object/${BUCKET}/${path}`;
+}
+
+/**
+ * 上传一张照片，返回公开链接。同名覆盖（x-upsert），重复保存不留垃圾文件。
+ * 失败抛错，调用方决定兜底（先存数据链接，之后迁移再搬）。
+ */
+export async function uploadPhoto(uid: string, name: string, blob: Blob): Promise<string> {
+  const path = `${uid}/${name}`;
+  const res = await authedFetch(`/v1/storages/object/${BUCKET}/${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/octet-stream", "x-upsert": "true" },
+    body: blob,
+  });
+  if (!res.ok) throw new Error(`照片上传失败（HTTP ${res.status}）`);
+  return photoUrl(path);
+}
+
+/**
+ * 存一张照片的最终值：登录就传仓库拿链接（1280px 原图）；
+ * 没登录或传失败（断网）退回 256px 数据链接——照片先存下来，之后迁移再搬。
+ * 传入的若是已有的链接（编辑时没动过这张照片），原样返回。
+ */
+export async function storedPhoto(
+  uid: string | undefined,
+  entryId: string,
+  index: number,
+  photo: { file: Blob; thumbnail: Blob } | string,
+): Promise<string> {
+  if (typeof photo === "string") return photo;
+  if (uid) {
+    try {
+      return await uploadPhoto(uid, `${entryId}-${index}`, photo.file);
+    } catch {
+      // 掉到下面的数据链接兜底
+    }
+  }
+  return photoDataUrl(photo.thumbnail);
+}
+
+let migrating = false;
+
+/** 照片变字节：数据链接本地解码，仓库链接拉回来，本地图原样。 */
+export async function photoBytes(photo: Blob | string | { file: Blob }): Promise<Blob> {
+  if (typeof photo !== "string") {
+    // 新选的照片：直接用 1280px 原图
+    return "file" in photo ? photo.file : (photo as unknown as Blob);
+  }
+  if (photo.startsWith("data:")) {
+    const m = /^data:([^;,]*);base64,(.*)$/s.exec(photo);
+    if (m) return new Blob([fromBase64(m[2] ?? "")], { type: m[1] || "image/jpeg" });
+  }
+  return await (await fetch(photo)).blob();
+}
+
+/** 单张老照片 → 仓库链接；传不动（断网）返回 undefined，下次再搬。 */
+async function migrateOne(
+  uid: string,
+  entryId: string,
+  index: number,
+  photo: Blob | string,
+): Promise<string | undefined> {
+  // 已是仓库链接（http/https）就不用搬
+  if (typeof photo === "string" && !photo.startsWith("data:")) return photo;
+  try {
+    return await uploadPhoto(uid, `${entryId}-${index}`, await photoBytes(photo));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * 把老照片（本地图 / 数据链接）搬进仓库：登录后后台跑一遍，搬完为止。
+ * 一张一次上传；断网传不动的下次开机再试。
+ */
+export async function migrateEntryPhotos(
+  uid: string,
+  list: () => Promise<Entry[]>,
+  save: (entry: Entry) => Promise<void>,
+): Promise<void> {
+  if (migrating) return;
+  // 自己重新读一遍本机库：调用时机可能在刚合并完、状态还没进列表的时候
+  const entries = await list();
+  const pending = entries.filter((e) =>
+    [e.photo, ...(e.photos ?? [])].some(
+      (p) => p !== undefined && (typeof p !== "string" || p.startsWith("data:")),
+    ),
+  );
+  if (pending.length === 0) return;
+  migrating = true;
+  try {
+    for (const e of pending) {
+      const photo = e.photo ? await migrateOne(uid, e.id, 0, e.photo) : undefined;
+      const photos = await Promise.all(
+        (e.photos ?? []).map((p, i) => migrateOne(uid, e.id, i + 1, p)),
+      );
+      const keptPhotos = photos.filter((p): p is string => p !== undefined);
+      // 有任何一张搬成了才写回；一张都没成的下次再试
+      const improved =
+        (photo !== undefined && photo !== e.photo) || keptPhotos.length !== (e.photos ?? []).length;
+      if (!improved) continue;
+      await save({
+        ...e,
+        ...(photo ? { photo } : {}),
+        ...(keptPhotos.length ? { photos: keptPhotos } : {}),
+      });
+    }
+  } finally {
+    migrating = false;
+  }
+}

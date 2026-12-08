@@ -34,10 +34,10 @@ export interface Entry {
   input?: string;
   confidence?: Confidence;
   notes?: string;
-  /** A small JPEG of the photo, when there was one. */
-  photo?: Blob;
+  /** 这餐的照片：仓库链接（新数据）或老数据的本地图（还没迁移）。显示两种都认。 */
+  photo?: Blob | string;
   /** 附加照片（第 2 张起）：一桌菜拍不下时用；主图走 photo，AI 只识别主图。 */
-  photos?: Blob[];
+  photos?: (Blob | string)[];
   /** Epoch ms of the last edit, so the latest one wins when syncing. */
   updated?: number;
 }

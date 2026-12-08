@@ -15,6 +15,7 @@ import {
   useState,
 } from "react";
 import { llm, loadLlmSettings, savedSettings } from "../ai/settings";
+import { migrateEntryPhotos } from "../cloud/photos";
 import { getStoredAvatar, setStoredAvatar } from "../cloud/avatar";
 import * as tcb from "../cloud/tcb";
 import * as db from "../data/db";
@@ -77,6 +78,11 @@ const Ctx = createContext<AppState | null>(null);
 export function AppProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
   const [entries, setEntries] = useState<Entry[]>([]);
+  /** 老照片搬仓库要拿最新名单；effect 里的 entries 是旧闭包，走 ref */
+  const entriesRef = useRef<Entry[]>([]);
+  entriesRef.current = entries;
+  /** saveEntry 在下面才声明（useCallback），搬仓库从 ref 拿最新的 */
+  const saveEntryRef = useRef<(entry: Entry) => Promise<void>>(async () => {});
   const [profile, setProfile] = useState<Profile>(DEFAULT_PROFILE);
   const [goals, setGoals] = useState<Goals>(DEFAULT_GOALS);
   // 同步读取本地登录态，作为初始值：已登录或选择过“跳过登录”的直接进入，否则由 App 渲染登录页
@@ -162,6 +168,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         localStorage.setItem(DATA_OWNER_KEY, user.uid);
         setCloud({ user, localMode: false, syncing: false, error: null, lastSync: null });
         await cloudSyncNow();
+        // 换设备首次登录也要搬老照片（等一拍，刚合并的记录还在入状态的路上）
+        setTimeout(() => {
+          void migrateEntryPhotos(user.uid, () => db.allEntries(), (e) => saveEntryRef.current(e));
+        }, 1500);
         // 登录后把昵称同步进自己的行，群友名单里显示的是昵称
         try {
           const me = await tcb.fetchMe();
@@ -207,7 +217,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const user = tcb.cloudUser();
       setCloud({ ...NO_CLOUD, user, localMode: !user && tcb.localModeEnabled() });
       // 登录用户：开机合并云端数据，合并完界面自动更新
-      if (user) await cloudSyncNow();
+      if (user) {
+        await cloudSyncNow();
+        // 老照片搬进照片仓库（后台跑；断网传不动就下次开机再试）。
+        // 稍等一拍：刚合并完的记录还在入状态的路上，立即跑会拿不到名单
+        setTimeout(() => {
+          void migrateEntryPhotos(user.uid, () => db.allEntries(), (e) => saveEntryRef.current(e));
+        }, 1500);
+      }
     })();
   }, [reload, cloudSyncNow]);
 
@@ -248,6 +265,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       [...list.filter((e) => e.id !== entry.id), saved].sort((a, b) => a.time - b.time),
     );
   }, []);
+
+  saveEntryRef.current = saveEntry;
 
   const removeEntry = useCallback(async (id: string) => {
     try {

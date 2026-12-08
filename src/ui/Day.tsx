@@ -16,9 +16,14 @@ import { useApp } from "./state";
 
 const MEAL_LABELS = { breakfast: "早餐", lunch: "午餐", dinner: "晚餐", snack: "加餐/零食" };
 
-function Thumb({ photo, extra }: { photo: Blob; extra?: number | undefined }) {
+function Thumb({ photo, extra }: { photo: Blob | string; extra?: number | undefined }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
+    // 仓库/数据链接直接用；老数据的本地图（Blob）转临时链接并回收
+    if (typeof photo === "string") {
+      setUrl(photo);
+      return;
+    }
     const u = URL.createObjectURL(photo);
     setUrl(u);
     return () => URL.revokeObjectURL(u);

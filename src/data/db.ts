@@ -8,7 +8,7 @@ import {
   type Goals,
   type Profile,
 } from "./model";
-import { fromBase64, merge, type Snapshot, type SyncedEntry, toBase64 } from "./sync";
+import { merge, type Snapshot, type SyncedEntry, toBase64 } from "./sync";
 
 interface Settings {
   profile: Profile;
@@ -134,16 +134,14 @@ export async function clearAll(): Promise<void> {
   indexedDB.deleteDatabase("calorie-ai-tracker-sealed");
 }
 
-async function photoToUrl(photo: Blob): Promise<string> {
+/**
+ * 照片变数据链接：仓库链接原样返回；本地图（Blob，老数据/离线兜底）转 data:。
+ * 导出快照和「照片没传上去就先存着」都用它。
+ */
+export async function photoDataUrl(photo: Blob | string): Promise<string> {
+  if (typeof photo === "string") return photo;
   const bytes = new Uint8Array(await photo.arrayBuffer());
   return `data:${photo.type || "image/jpeg"};base64,${toBase64(bytes)}`;
-}
-
-function urlToPhoto(url: string): Blob | undefined {
-  const match = /^data:([^;,]*);base64,(.*)$/s.exec(url);
-  return match
-    ? new Blob([fromBase64(match[2] ?? "")], { type: match[1] ?? "image/jpeg" })
-    : undefined;
 }
 
 /** Everything, in the form the sync file takes. */
@@ -160,8 +158,8 @@ export async function exportSnapshot(): Promise<Snapshot> {
   const synced: SyncedEntry[] = await Promise.all(
     entries.map(async ({ photo, photos, ...e }) => ({
       ...e,
-      ...(photo ? { photo: await photoToUrl(photo) } : {}),
-      ...(photos?.length ? { photos: await Promise.all(photos.map((p) => photoToUrl(p))) } : {}),
+      ...(photo ? { photo: await photoDataUrl(photo) } : {}),
+      ...(photos?.length ? { photos: await Promise.all(photos.map((p) => photoDataUrl(p))) } : {}),
     })),
   );
   return {
@@ -189,16 +187,13 @@ export async function applySnapshot(snapshot: Snapshot): Promise<Snapshot> {
   const chat = tx.objectStore("chat");
   const deleted = tx.objectStore("deleted");
   const writes: Promise<unknown>[] = [entries.clear(), chat.clear(), deleted.clear()];
+  // 照片值（仓库链接 / 数据链接 / 老数据的本地图）原样入库，显示和迁移都认
   for (const { photo, photos, ...e } of result.entries) {
-    const blob = photo ? urlToPhoto(photo) : undefined;
-    const blobs = photos
-      ?.map(urlToPhoto)
-      .filter((b): b is Blob => b !== undefined);
     writes.push(
       entries.put({
         ...e,
-        ...(blob ? { photo: blob } : {}),
-        ...(blobs?.length ? { photos: blobs } : {}),
+        ...(photo ? { photo } : {}),
+        ...(photos?.length ? { photos } : {}),
       }),
     );
   }

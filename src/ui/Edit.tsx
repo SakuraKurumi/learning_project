@@ -1,6 +1,7 @@
 /** Change a saved meal by hand, or ask the AI to correct it. */
 import { useEffect, useRef, useState } from "react";
 import { preparePhoto } from "../ai/image";
+import { photoBytes, storedPhoto } from "../cloud/photos";
 import { NOT_STORED } from "../data/db";
 import { ConfirmDialog } from "./Confirm";
 import { Button, Notice, PageTitle } from "./kit";
@@ -9,11 +10,18 @@ import { type Draft, MealEditor } from "./MealEditor";
 import { go } from "./router";
 import { useApp } from "./state";
 
-/** 编辑页的照片格：Blob → 临时 URL，组件卸载或照片被删时回收。 */
-function PhotoCell({ photo, onRemove }: { photo: Blob; onRemove: () => void }) {
+/** 编辑中的照片：老数据的链接（没动过）或新选的本地图（含 1280px 原图，保存时上传）。 */
+type DraftPhoto = { file: Blob; thumbnail: Blob } | string;
+
+function PhotoCell({ photo, onRemove }: { photo: DraftPhoto; onRemove: () => void }) {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
-    const u = URL.createObjectURL(photo);
+    // 仓库/数据链接直接用；新选的本地图转临时链接并回收
+    if (typeof photo === "string") {
+      setUrl(photo);
+      return;
+    }
+    const u = URL.createObjectURL(photo.thumbnail);
     setUrl(u);
     return () => URL.revokeObjectURL(u);
   }, [photo]);
@@ -33,7 +41,7 @@ function PhotoCell({ photo, onRemove }: { photo: Blob; onRemove: () => void }) {
 }
 
 export function Edit({ id }: { id: string }) {
-  const { entries, settings, saveEntry, removeEntry } = useApp();
+  const { entries, settings, saveEntry, removeEntry, cloud } = useApp();
   const entry = entries.find((e) => e.id === id);
   const [draft, setDraft] = useState<Draft | null>(
     entry
@@ -47,8 +55,17 @@ export function Edit({ id }: { id: string }) {
         }
       : null,
   );
-  const [photos, setPhotos] = useState<{ photo?: Blob | undefined; photos: Blob[] }>(() =>
-    entry ? { photo: entry.photo, photos: entry.photos ?? [] } : { photos: [] },
+  const [photos, setPhotos] = useState<{ photo: DraftPhoto | undefined; photos: DraftPhoto[] }>(
+    () => {
+      if (!entry) return { photo: undefined, photos: [] };
+      // 老数据的本地图（256px）也当「原图」用：编辑保存时顺手搬进仓库
+      const one = (p: Blob | string): DraftPhoto =>
+        typeof p === "string" ? p : { file: p, thumbnail: p };
+      return {
+        photo: entry.photo !== undefined ? one(entry.photo) : undefined,
+        photos: entry.photos?.length ? entry.photos.map(one) : [],
+      };
+    },
   );
   const [busy, setBusy] = useState<"save" | "fix" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -77,9 +94,11 @@ export function Edit({ id }: { id: string }) {
   /** 删除第 index 张（0 = 主图）：删主图时第一张附加自动升为主图。 */
   function removePhoto(index: number) {
     setPhotos((cur) => {
-      const all = [cur.photo, ...cur.photos].filter((p): p is Blob => p !== undefined);
+      const all = [cur.photo, ...cur.photos].filter((p): p is DraftPhoto => p !== undefined);
       const kept = all.filter((_, i) => i !== index);
-      return { photo: kept[0], photos: kept.slice(1) };
+      return kept.length
+        ? { photo: kept[0], photos: kept.slice(1) }
+        : { photo: undefined, photos: [] };
     });
   }
 
@@ -95,8 +114,8 @@ export function Edit({ id }: { id: string }) {
         }
         setError(null);
         return cur.photo
-          ? { ...cur, photos: [...cur.photos, p.thumbnail] }
-          : { photo: p.thumbnail, photos: cur.photos };
+          ? { ...cur, photos: [...cur.photos, { file: p.file, thumbnail: p.thumbnail }] }
+          : { photo: { file: p.file, thumbnail: p.thumbnail }, photos: cur.photos };
       });
     } catch {
       setError("无法读取该图片，请尝试 JPEG 或 PNG 格式。");
@@ -113,11 +132,15 @@ export function Edit({ id }: { id: string }) {
       // 修正时把这条记录的全部照片一起交给 AI，重算依据更完整
       const imgs = await Promise.all(
         [photos.photo, ...photos.photos]
-          .filter((p): p is Blob => p !== undefined)
-          .map(async (p) => ({
-            data: new Uint8Array(await p.arrayBuffer()),
-            mediaType: p.type || "image/jpeg",
-          })),
+          .filter((p): p is DraftPhoto => p !== undefined)
+          .map(async (p) => {
+            // 新选的照片有 1280px 原图；链接（数据链接本地解、仓库链接拉回来）也认
+            const blob = await photoBytes(p);
+            return {
+              data: new Uint8Array(await blob.arrayBuffer()),
+              mediaType: blob.type || "image/jpeg",
+            };
+          }),
       );
       const main = imgs[0];
       // AI 这一块按需加载（同 Log 页），进编辑页不下载
@@ -184,7 +207,7 @@ export function Edit({ id }: { id: string }) {
             ) : null}
             {photos.photos.map((p, i) => (
               <PhotoCell
-                key={p.size + "-" + i}
+                key={typeof p === "string" ? p : p.file.size + "-" + i}
                 photo={p}
                 onRemove={() => removePhoto(i + (photos.photo ? 1 : 0))}
               />
@@ -222,24 +245,36 @@ export function Edit({ id }: { id: string }) {
         onCancel={() => history.back()}
         onSave={(d) => {
           setBusy("save");
-          const { photo: _oldPhoto, photos: _oldPhotos, ...rest } = entry;
-          void saveEntry({
-            ...rest,
-            title: d.title.trim(),
-            mealType: d.mealType,
-            date: d.date,
-            items: d.items,
-            ...(photos.photo ? { photo: photos.photo } : {}),
-            ...(photos.photos.length ? { photos: photos.photos } : {}),
-            ...(d.notes ? { notes: d.notes } : {}),
-            ...(d.confidence ? { confidence: d.confidence } : {}),
-          }).then(
-            () => go({ name: "day", date: d.date }, { replace: true }),
-            () => {
-              setBusy(null);
-              setError(NOT_STORED);
-            },
+          // 照片传照片仓库拿链接（断网/未登录退回数据链接，之后迁移再搬）
+          const uid = cloud.user?.uid;
+          const main = photos.photo
+            ? storedPhoto(uid, entry.id, 0, photos.photo)
+            : Promise.resolve(undefined);
+          const extras = Promise.all(
+            photos.photos.map((p, i) => storedPhoto(uid, entry.id, i + 1, p)),
           );
+          void Promise.all([main, extras])
+            .then(([main, extras]) => {
+              const { photo: _oldPhoto, photos: _oldPhotos, ...rest } = entry;
+              return saveEntry({
+                ...rest,
+                title: d.title.trim(),
+                mealType: d.mealType,
+                date: d.date,
+                items: d.items,
+                ...(main ? { photo: main } : {}),
+                ...(extras.length ? { photos: extras } : {}),
+                ...(d.notes ? { notes: d.notes } : {}),
+                ...(d.confidence ? { confidence: d.confidence } : {}),
+              });
+            })
+            .then(
+              () => go({ name: "day", date: d.date }, { replace: true }),
+              () => {
+                setBusy(null);
+                setError(NOT_STORED);
+              },
+            );
         }}
       />
       {error ? (

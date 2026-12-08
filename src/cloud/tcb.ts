@@ -8,7 +8,7 @@
 import type { Snapshot } from "../data/sync";
 
 const ENV_ID = "mygo-checkin-d2gt2ayisf7cb9c9d";
-const GATEWAY = `https://${ENV_ID}.api.tcloudbasegateway.com`;
+export const GATEWAY = `https://${ENV_ID}.api.tcloudbasegateway.com`;
 const STORE_KEY = "cloud-session";
 const USERNAME_KEY = "cloud-username";
 const LOCAL_MODE_KEY = "cloud-local-mode";
@@ -184,9 +184,7 @@ export async function cloudSignOut(): Promise<void> {
 }
 
 /** 拉取云端快照与头像；云端还没有数据时快照为 null。 */
-export async function pullSnapshot(
-  uid: string,
-): Promise<{
+export async function pullSnapshot(uid: string): Promise<{
   snapshot: Snapshot | null;
   avatar: string | null;
   isPublic: boolean;
@@ -216,13 +214,10 @@ export async function pullSnapshot(
 
 /** 保存头像到自己的数据行。 */
 export async function saveAvatarColumn(uid: string, avatar: string): Promise<void> {
-  const res = await authedFetch(
-    `/v1/rdb/rest/diary_snapshots?uid=eq.${encodeURIComponent(uid)}`,
-    {
-      method: "PATCH",
-      body: JSON.stringify({ avatar }),
-    },
-  );
+  const res = await authedFetch(`/v1/rdb/rest/diary_snapshots?uid=eq.${encodeURIComponent(uid)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ avatar }),
+  });
   if (!res.ok && res.status !== 204) {
     throw new Error(`头像保存失败（HTTP ${res.status}）`);
   }
@@ -478,16 +473,13 @@ export async function setVisibility(
   isPublic: boolean,
   nickname?: string,
 ): Promise<void> {
-  const res = await authedFetch(
-    `/v1/rdb/rest/diary_snapshots?uid=eq.${encodeURIComponent(uid)}`,
-    {
-      method: "PATCH",
-      body: JSON.stringify({
-        is_public: isPublic,
-        ...(nickname !== undefined ? { nickname } : {}),
-      }),
-    },
-  );
+  const res = await authedFetch(`/v1/rdb/rest/diary_snapshots?uid=eq.${encodeURIComponent(uid)}`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      is_public: isPublic,
+      ...(nickname !== undefined ? { nickname } : {}),
+    }),
+  });
   if (!res.ok && res.status !== 204) throw new Error(`保存失败（HTTP ${res.status}）`);
 }
 
@@ -510,13 +502,10 @@ export async function fetchMyVisibility(
 /** 把昵称写进自己的行（群友名单显示用）。 */
 export async function saveNicknameColumn(uid: string, nickname: string): Promise<void> {
   if (!nickname) return;
-  const res = await authedFetch(
-    `/v1/rdb/rest/diary_snapshots?uid=eq.${encodeURIComponent(uid)}`,
-    {
-      method: "PATCH",
-      body: JSON.stringify({ nickname }),
-    },
-  );
+  const res = await authedFetch(`/v1/rdb/rest/diary_snapshots?uid=eq.${encodeURIComponent(uid)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ nickname }),
+  });
   if (!res.ok && res.status !== 204) throw new Error(`昵称同步失败（HTTP ${res.status}）`);
 }
 
@@ -586,9 +575,7 @@ export async function fetchComments(
   entryId?: string | null,
 ): Promise<PublicComment[]> {
   const byDate = dateKey ? `&date_key=eq.${encodeURIComponent(dateKey)}` : "";
-  const byEntry = entryId
-    ? `&entry_id=eq.${encodeURIComponent(entryId)}`
-    : "&entry_id=is.null";
+  const byEntry = entryId ? `&entry_id=eq.${encodeURIComponent(entryId)}` : "&entry_id=is.null";
   const res = await authedFetch(
     `/v1/rdb/rest/diary_comments?target_uid=eq.${encodeURIComponent(targetUid)}${byDate}${byEntry}&select=${COMMENT_SELECT}&order=created_at.asc`,
   );
@@ -610,23 +597,20 @@ export async function addComment(
   const me = cloudUser();
   if (!me) throw new Error("登录后才能评价");
   // return=representation：写入的同时把新评价带回来，省掉再拉一遍列表的那次请求
-  const res = await authedFetch(
-    `/v1/rdb/rest/diary_comments?select=${COMMENT_SELECT}`,
-    {
-      method: "POST",
-      headers: { Prefer: "return=representation" },
-      body: JSON.stringify({
-        target_uid: targetUid,
-        author_uid: me.uid,
-        author_name: authorName,
-        date_key: dateKey,
-        body,
-        ...(opts.entryId ? { entry_id: opts.entryId } : {}),
-        ...(opts.parentId ? { parent_id: opts.parentId } : {}),
-        ...(opts.photo ? { photo: opts.photo } : {}),
-      }),
-    },
-  );
+  const res = await authedFetch(`/v1/rdb/rest/diary_comments?select=${COMMENT_SELECT}`, {
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({
+      target_uid: targetUid,
+      author_uid: me.uid,
+      author_name: authorName,
+      date_key: dateKey,
+      body,
+      ...(opts.entryId ? { entry_id: opts.entryId } : {}),
+      ...(opts.parentId ? { parent_id: opts.parentId } : {}),
+      ...(opts.photo ? { photo: opts.photo } : {}),
+    }),
+  });
   if (!res.ok) {
     if (res.status === 403) throw new Error("对方已隐藏记录，不能评价。");
     throw new Error(`评价失败（HTTP ${res.status}）`);
@@ -662,13 +646,10 @@ export async function unreadFeedbackCount(uid: string): Promise<number> {
 
 /** 打开收到的评价后标记已读。 */
 export async function markFeedbackSeen(uid: string): Promise<void> {
-  const res = await authedFetch(
-    `/v1/rdb/rest/diary_snapshots?uid=eq.${encodeURIComponent(uid)}`,
-    {
-      method: "PATCH",
-      body: JSON.stringify({ comments_read_at: new Date().toISOString() }),
-    },
-  );
+  const res = await authedFetch(`/v1/rdb/rest/diary_snapshots?uid=eq.${encodeURIComponent(uid)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ comments_read_at: new Date().toISOString() }),
+  });
   if (!res.ok && res.status !== 204) throw new Error(`标记已读失败（HTTP ${res.status}）`);
 }
 
@@ -724,11 +705,7 @@ export async function getWeekLeaderboard(weekStart: string): Promise<LeaderRow[]
 }
 
 /** 公开用户最近 N 天的记录（新→旧，最多 24 条，每条带评价数）；可按人（uid）和/或精确日期过滤，选日期可查任意历史。 */
-export async function getPublicFeed(
-  days = 30,
-  uid?: string,
-  date?: string,
-): Promise<FeedItem[]> {
+export async function getPublicFeed(days = 30, uid?: string, date?: string): Promise<FeedItem[]> {
   const res = await authedFetch(`/v1/rdb/rest/rpc/get_public_feed`, {
     method: "POST",
     body: JSON.stringify({

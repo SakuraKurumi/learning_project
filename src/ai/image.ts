@@ -20,6 +20,8 @@ async function resize(bitmap: ImageBitmap, side: number, quality: number): Promi
 
 export interface PreparedPhoto {
   model: ModelImage;
+  /** 1280px 原图：上传到照片仓库（清晰大图）。 */
+  file: Blob;
   thumbnail: Blob;
 }
 
@@ -32,6 +34,7 @@ export async function preparePhoto(file: Blob): Promise<PreparedPhoto> {
     ]);
     return {
       model: { data: new Uint8Array(await full.arrayBuffer()), mediaType: "image/jpeg" },
+      file: full,
       thumbnail,
     };
   } finally {
