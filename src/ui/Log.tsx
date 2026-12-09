@@ -113,9 +113,13 @@ async function estimate(settings: LlmSettings, input: MealInput, from: EntrySour
         mealType: a.mealType,
         date: store.draft?.date ?? day,
         items: a.items,
-        // 备注 = 用户在「备注（可选）」框里自己敲的字（拍照识别才有这个框）；
-        // AI 生成的描述不再当备注（2026-12-08 项目负责人定：动态里的备注就发框里的，没写就不显示）
-        notes: from === "photo" && input.text?.trim() ? input.text.trim() : undefined,
+        // 备注 = 用户自己敲的字，绝不取 AI 生成的描述（2026-12-08 项目负责人定）。
+        // 修正/重新估算时先保住确认面板里已打的备注，拍照页的「备注（可选）」框作补充来源
+        notes: store.draft?.notes?.trim()
+          ? store.draft.notes.trim()
+          : from === "photo" && input.text?.trim()
+            ? input.text.trim()
+            : undefined,
         confidence: a.confidence,
       },
     });
@@ -312,12 +316,12 @@ export function Log({ date }: { date?: string | undefined }) {
       source,
       ...(text.trim() ? { input: text.trim() } : {}),
       ...(d.confidence ? { confidence: d.confidence } : {}),
-      // 备注 = 拍照流的「备注（可选）」框里最终的字（估算前打还是估算后打都算数）；
-      // 框是空的才退回估算时带上的备注
-      ...(source === "photo" && text.trim()
-        ? { notes: text.trim() }
-        : d.notes?.trim()
-          ? { notes: d.notes.trim() }
+      // 备注：确认面板的备注框动过就按它（清空=真的删掉）；没动过（undefined）才退回
+      // 拍照页「备注（可选）」框的字（估算前后打的都算数，见 954cb9a）
+      ...(d.notes !== undefined && d.notes.trim()
+        ? { notes: d.notes.trim() }
+        : d.notes === undefined && source === "photo" && text.trim()
+          ? { notes: text.trim() }
           : {}),
       ...(main ? { photo: main } : {}),
       ...(extras.length ? { photos: extras } : {}),

@@ -158,7 +158,6 @@ export function Edit({ id }: { id: string }) {
         title: a.title,
         mealType: a.mealType,
         items: a.items,
-        notes: a.notes,
         confidence: a.confidence,
       });
     } catch (err) {
@@ -256,7 +255,7 @@ export function Edit({ id }: { id: string }) {
           void Promise.all([main, extras])
             .then(([main, extras]) => {
               const { photo: _oldPhoto, photos: _oldPhotos, ...rest } = entry;
-              return saveEntry({
+              const updated = {
                 ...rest,
                 title: d.title.trim(),
                 mealType: d.mealType,
@@ -264,9 +263,12 @@ export function Edit({ id }: { id: string }) {
                 items: d.items,
                 ...(main ? { photo: main } : {}),
                 ...(extras.length ? { photos: extras } : {}),
-                ...(d.notes ? { notes: d.notes } : {}),
                 ...(d.confidence ? { confidence: d.confidence } : {}),
-              });
+              };
+              // 备注按编辑框的字：清空 = 真的删掉旧备注（显式删键，不让 rest 里的旧值回来）
+              if (d.notes?.trim()) updated.notes = d.notes.trim();
+              else delete updated.notes;
+              return saveEntry(updated);
             })
             .then(
               () => go({ name: "day", date: d.date }, { replace: true }),

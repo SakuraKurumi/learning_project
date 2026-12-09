@@ -187,16 +187,18 @@ export function MealEditor({
         </table>
       </div>
 
-      {draft.notes ? (
-        <p className="text-sm text-stone-600 dark:text-stone-300">
-          {draft.confidence ? (
-            <span className="mr-2 rounded-full bg-stone-100 px-2 py-0.5 text-xs font-medium dark:bg-stone-800">
-              置信度：{CONFIDENCE_LABELS[draft.confidence]}
-            </span>
-          ) : null}
-          {draft.notes}
-        </p>
+      {draft.confidence ? (
+        <p className="text-xs text-stone-400">置信度：{CONFIDENCE_LABELS[draft.confidence]}</p>
       ) : null}
+      <label className="block">
+        <span className="label">备注</span>
+        <input
+          className="input"
+          placeholder="备注（可选）"
+          value={draft.notes ?? ""}
+          onChange={(e) => onChange({ ...draft, notes: e.target.value })}
+        />
+      </label>
 
       {onCorrect ? (
         <form
