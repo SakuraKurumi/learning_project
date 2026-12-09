@@ -296,6 +296,8 @@ export function Sport() {
   const [askRemove, setAskRemove] = useState<SportCheckin | null>(null);
   /** 正在点开的大图：src 为 null 表示还在取 */
   const [big, setBig] = useState<{ id: string; src: string | null } | null>(null);
+  /** 正在看的照片的保存文件名（灯箱的「保存」按钮用） */
+  const [photoName, setPhotoName] = useState<string | null>(null);
   const lb = useLightbox();
   const sentinel = useRef<HTMLDivElement>(null);
   const toastTimer = useRef<number | undefined>(undefined);
@@ -477,6 +479,7 @@ export function Sport() {
     const thumb = c.thumb;
     if (!thumb) return;
     setBig({ id: c.id, src: null });
+    setPhotoName(`${sportOf(c.sport).name}·${c.dateKey}`);
     lb.open(thumb);
     try {
       const photo = await fetchSportPhoto(c.id);
@@ -826,8 +829,8 @@ export function Sport() {
         </div>
       ) : null}
 
-      {/* 大图：先显示缩略图，大图取回来后换上 */}
-      {lb.viewing ? <Lightbox src={lb.viewing} onClose={lb.close} /> : null}
+      {/* 大图：先显示缩略图，大图取回来后换上；可以一键保存 */}
+      {lb.viewing ? <Lightbox src={lb.viewing} save={photoName ?? undefined} onClose={lb.close} /> : null}
       {lb.viewing && big && big.src === null ? (
         <div className="pointer-events-none fixed inset-0 z-[60] grid place-items-center">
           <Spinner className="size-8 text-white" />

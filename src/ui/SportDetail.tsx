@@ -218,8 +218,10 @@ export function SportDetail({ uid, date, id }: { uid: string; date: string; id: 
         />
       </div>
 
-      {/* 大图灯箱 */}
-      {lb.viewing ? <Lightbox src={lb.viewing} onClose={lb.close} /> : null}
+      {/* 大图灯箱：可以一键保存 */}
+      {lb.viewing ? (
+        <Lightbox src={lb.viewing} save={`${name}·${s.name}·${c.dateKey}`} onClose={lb.close} />
+      ) : null}
 
       {askRemove ? (
         <ConfirmDialog

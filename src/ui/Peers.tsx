@@ -403,6 +403,8 @@ function PeerSportCard({ peerUid, date, today }: { peerUid: string; date: string
   const keyRef = useRef(key);
   keyRef.current = key;
   const lb = useLightbox();
+  /** 正在看的照片的保存文件名（灯箱的「保存」按钮用） */
+  const [photoName, setPhotoName] = useState<string | null>(null);
   /** 经 ref 调用：事件回调里用的总是最新的拉取函数 */
   const loadRef = useRef<() => void>(() => {});
 
@@ -501,7 +503,10 @@ function PeerSportCard({ peerUid, date, today }: { peerUid: string; date: string
                   <button
                     type="button"
                     aria-label={`看${s.name}的大图`}
-                    onClick={() => void viewPhoto(c)}
+                    onClick={() => {
+                      setPhotoName(`${s.name}·${c.dateKey}`);
+                      void viewPhoto(c);
+                    }}
                     className="shrink-0 overflow-hidden rounded-lg transition hover:opacity-90"
                   >
                     <img
@@ -517,7 +522,7 @@ function PeerSportCard({ peerUid, date, today }: { peerUid: string; date: string
           })}
         </ul>
       </section>
-      {lb.viewing ? <Lightbox src={lb.viewing} onClose={lb.close} /> : null}
+      {lb.viewing ? <Lightbox src={lb.viewing} save={photoName ?? undefined} onClose={lb.close} /> : null}
     </>
   );
 }
@@ -540,6 +545,8 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
   const loading = current === null;
   /** 餐的照片点开看大图（和运动照片共用一个灯箱） */
   const lb = useLightbox();
+  /** 正在看的照片的保存文件名（灯箱的「保存」按钮用） */
+  const [photoName, setPhotoName] = useState<string | null>(null);
   const today = dayKey();
   /** 对方的记录日期集合（TA 的日历标色用）：进页面取近一个月的饮食+运动（2 次轻量查询） */
   const [peerMarks, setPeerMarks] = useState<{
@@ -688,7 +695,10 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
                                 <button
                                   type="button"
                                   aria-label="查看大图"
-                                  onClick={() => lb.open(e.photo as string)}
+                                  onClick={() => {
+                                    setPhotoName(`${e.title}·${e.date}`);
+                                    lb.open(e.photo as string);
+                                  }}
                                   className="shrink-0 cursor-zoom-in overflow-hidden rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
                                 >
                                   <img
@@ -704,7 +714,10 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
                                   key={p}
                                   type="button"
                                   aria-label="查看大图"
-                                  onClick={() => lb.open(p)}
+                                  onClick={() => {
+                                    setPhotoName(`${e.title}·${e.date}`);
+                                    lb.open(p);
+                                  }}
                                   className="shrink-0 cursor-zoom-in overflow-hidden rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-500"
                                 >
                                   <img src={p} alt="" className="size-11 rounded-lg object-cover" />
@@ -773,8 +786,10 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
             />
           )}
 
-          {/* 大图灯箱：餐的照片和运动照片共用 */}
-          {lb.viewing ? <Lightbox src={lb.viewing} onClose={lb.close} /> : null}
+          {/* 大图灯箱：餐的照片和运动照片共用；可以一键保存 */}
+          {lb.viewing ? (
+            <Lightbox src={lb.viewing} save={photoName ?? undefined} onClose={lb.close} />
+          ) : null}
         </>
       )}
 

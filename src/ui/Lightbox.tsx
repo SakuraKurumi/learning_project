@@ -39,6 +39,8 @@ export function useLightbox() {
  * 字节取不回来（跨域限制）就新开一页看原图，用系统自带的图片菜单保存。
  */
 async function saveImage(src: string, base: string) {
+  // 文件名清洗：标题里的 / : 等符号在 Windows 存盘会出错，截到 60 字防止过长
+  const safe = base.replace(/[\\/:*?"<>|]/g, "-").trim().slice(0, 60) || "照片";
   let local: string | null = null;
   try {
     const res = await fetch(src);
@@ -47,7 +49,7 @@ async function saveImage(src: string, base: string) {
     local = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = local;
-    a.download = `${base}.${blob.type.split("/")[1]?.split(";")[0] || "png"}`;
+    a.download = `${safe}.${blob.type.split("/")[1]?.split(";")[0] || "png"}`;
     a.click();
   } catch {
     window.open(src, "_blank", "noopener");
@@ -66,8 +68,8 @@ export function Lightbox({
 }: {
   src: string;
   onClose: () => void;
-  /** 给了 = 右下角显示「保存头像」按钮，值是存盘文件名（不带扩展名）。 */
-  save?: string;
+  /** 给了 = 底部显示「保存」按钮，值是存盘文件名（不带扩展名）。 */
+  save?: string | undefined;
 }) {
   return (
     <>
