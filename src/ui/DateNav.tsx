@@ -1,4 +1,4 @@
-/** 日期导航行：‹ 日期 › 箭头 + 回到今天 + 日历选择图标（弹出原生日历）。 */
+/** 日期导航行：‹ 日期 › 箭头 + 回到今天 + 统一的弹窗月历按钮（红点饮食/绿点运动）。 */
 import { useEffect, useRef, useState } from "react";
 import { addDays, dayKey, parseDay, relativeDay } from "../data/dates";
 import { fetchMySportDates } from "../cloud/sport";
@@ -165,8 +165,8 @@ export function DateNav({
 }: {
   date: string;
   today: string;
-  /** 有饮食记录的日期集合：给了就用统一弹窗月历（红点饮食/绿点运动），不给保持原生日历。 */
-  dietMarks?: Set<string> | undefined;
+  /** 有饮食记录的日期集合（红点）：所有页面的日历都是统一的弹窗月历。 */
+  dietMarks: Set<string>;
   /** 有运动打卡的日期集合：看别人记录页传对方的数据；不给 = 取自己的。 */
   sportMarks?: Set<string> | undefined;
   /** 运动标色还在取的路上：弹窗里先转圈。 */
@@ -205,18 +205,14 @@ export function DateNav({
             回到今天
           </a>
         ) : null}
-        {dietMarks ? (
-          <CalendarChip
-            month={date.slice(0, 7)}
-            dietMarks={dietMarks}
-            sportMarks={sportMarks}
-            loading={loading}
-            max={today}
-            onPick={(v) => (location.hash = hrefFor(v))}
-          />
-        ) : (
-          <CalendarButton date={date} max={today} onPick={(v) => (location.hash = hrefFor(v))} />
-        )}
+        <CalendarChip
+          month={date.slice(0, 7)}
+          dietMarks={dietMarks}
+          sportMarks={sportMarks}
+          loading={loading}
+          max={today}
+          onPick={(v) => (location.hash = hrefFor(v))}
+        />
       </div>
     </div>
   );

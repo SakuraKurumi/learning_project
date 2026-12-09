@@ -358,6 +358,83 @@ function DietCard({ f }: { f: tcb.FeedItem }) {
 /** 榜单里的一行数据：两个榜统一成这种样子，右边的数字各自拼好 */
 type BoardRowData = { uid: string; nickname: string; avatar: string | null; numbers: ReactNode };
 
+/**
+ * 榜单展开的柱状图（手写的，不再引 echarts 图表库）：每群友两根柱子，
+ * 青色 = 打卡/运动天数，金色 = 达标/运动次数。横线是刻度，名字在柱子下面，悬停/长按看完整数字。
+ */
+function BoardChart({
+  rows,
+  firstName,
+  secondName,
+}: {
+  rows: { uid: string; name: string; first: number; second: number }[];
+  /** 青色柱的含义（图例）。 */
+  firstName: string;
+  /** 金色柱的含义（图例）。 */
+  secondName: string;
+}) {
+  // 刻度取 4 的倍数，网格线整整齐齐；全 0 时也画 4 格的空坐标
+  const niceMax = Math.max(
+    4,
+    Math.ceil(Math.max(...rows.map((r) => Math.max(r.first, r.second))) / 4) * 4,
+  );
+  const ticks = [0, niceMax / 4, niceMax / 2, (niceMax * 3) / 4, niceMax];
+  return (
+    <div className="mt-3">
+      <div className="mb-1 flex items-center justify-center gap-4 text-xs text-stone-500 dark:text-stone-400">
+        {[firstName, secondName].map((n, i) => (
+          <span key={n} className="flex items-center gap-1.5">
+            <span className={`size-2.5 rounded-sm ${i === 0 ? "bg-[#38917f]" : "bg-[#d9a441]"}`} />
+            {n}
+          </span>
+        ))}
+      </div>
+      <div className="relative h-40 pl-7">
+        {ticks.map((t) => (
+          <div
+            key={t}
+            className="absolute border-t border-stone-200/60 dark:border-stone-700/60"
+            style={{ left: "1.75rem", right: 0, bottom: `${(t / niceMax) * 100}%` }}
+          >
+            <span className="num absolute -left-7 -top-2 w-6 text-right text-[10px] text-stone-400">
+              {t}
+            </span>
+          </div>
+        ))}
+        <div className="flex h-full items-end">
+          {rows.map((r) => (
+            <div
+              key={r.uid}
+              className="flex h-full min-w-0 flex-1 items-end justify-center gap-0.5"
+              title={`${r.name}：${firstName} ${r.first}，${secondName} ${r.second}`}
+            >
+              <div
+                className="w-2 rounded-t-sm bg-[#38917f]"
+                style={{ height: `${(r.first / niceMax) * 100}%` }}
+              />
+              <div
+                className="w-2 rounded-t-sm bg-[#d9a441]"
+                style={{ height: `${(r.second / niceMax) * 100}%` }}
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="mt-1 flex">
+        {rows.map((r) => (
+          <div
+            key={r.uid}
+            className="min-w-0 flex-1 truncate px-0.5 text-center text-[10px] text-stone-400"
+            title={r.name}
+          >
+            {r.name.slice(0, 5)}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** 榜单里的一行：名次（前三名金银铜）、头像、昵称（自己那行高亮并标「我」）、右边的数字。点一行进这个人的记录页。 */
 function BoardRow({
   row,
@@ -663,7 +740,6 @@ export function Feed() {
   /** 榜单看哪一个、有没有展开全部 */
   const [boardTab, setBoardTabState] = useState<BoardTab>(feedFilter.boardTab);
   const [boardExpanded, setBoardExpandedState] = useState(feedFilter.boardExpanded);
-  const chartRef = useRef<HTMLDivElement>(null);
   const [weekOffset, setWeekOffset] = useState(0);
   const weekStart = mondayOf(weekOffset);
   /** 同上：周导航很快连点时，只认当前这一周的榜单结果。 */
@@ -868,65 +944,23 @@ export function Feed() {
   }, []);
 
   /**
-   * 榜单展开时渲染 ECharts 柱状图（按需加载 echarts，不进主包）。
-   * 饮食榜 = 打卡天数 / 达标天数；运动榜 = 运动天数 / 运动次数。
+   * 榜单展开的柱状图数据（渲染在下面的 BoardChart 组件里，不再用 echarts）。
+   * 饮食榜 = 打卡天数 / 达标天数；运动榜 = 运动天数 / 运动次数；还在加载或没数据就不画。
    */
-  useEffect(() => {
-    const source = boardTab === "diet" ? board : sportBoard;
-    if (!boardOpen || !boardExpanded || !source?.length || !chartRef.current) return;
-    const diet = boardTab === "diet";
-    const first = diet ? (board ?? []).map((r) => r.logged) : (sportBoard ?? []).map((r) => r.days);
-    const second = diet
-      ? (board ?? []).map((r) => r.onTarget)
-      : (sportBoard ?? []).map((r) => r.total);
-    const series = [
-      { name: diet ? "打卡天数" : "运动天数", data: first, color: "#38917f" },
-      { name: diet ? "达标天数" : "运动次数", data: second, color: "#d9a441" },
-    ];
-    let chart: { dispose: () => void; resize: () => void; setOption: (o: unknown) => void } | null =
-      null;
-    let cancelled = false;
-    const onResize = () => chart?.resize();
-    (async () => {
-      const echarts = await import("echarts");
-      if (cancelled || !chartRef.current) return;
-      chart = echarts.init(chartRef.current);
-      chart.setOption({
-        grid: { left: 6, right: 6, top: 26, bottom: 2, containLabel: true },
-        tooltip: { trigger: "axis", axisPointer: { type: "shadow" } },
-        legend: {
-          data: series.map((s) => s.name),
-          textStyle: { color: "#a3a3a3", fontSize: 11 },
-          top: 0,
-        },
-        xAxis: {
-          type: "category",
-          data: source.map((r) => (r.nickname || "群友").slice(0, 5)),
-          axisLabel: { color: "#a3a3a3", fontSize: 10, interval: 0, rotate: 28 },
-          axisLine: { lineStyle: { color: "rgba(163,163,163,0.4)" } },
-        },
-        yAxis: {
-          type: "value",
-          minInterval: 1,
-          axisLabel: { color: "#a3a3a3", fontSize: 10 },
-          splitLine: { lineStyle: { color: "rgba(163,163,163,0.15)" } },
-        },
-        series: series.map((s) => ({
-          name: s.name,
-          type: "bar",
-          data: s.data,
-          itemStyle: { color: s.color, borderRadius: [4, 4, 0, 0] },
-          barMaxWidth: 18,
-        })),
-      });
-      window.addEventListener("resize", onResize);
-    })();
-    return () => {
-      cancelled = true;
-      window.removeEventListener("resize", onResize);
-      chart?.dispose();
-    };
-  }, [boardOpen, boardExpanded, boardTab, board, sportBoard]);
+  const chartRows =
+    boardTab === "diet"
+      ? (board ?? []).map((r) => ({
+          uid: r.uid,
+          name: r.nickname || "群友",
+          first: r.logged,
+          second: r.onTarget,
+        }))
+      : (sportBoard ?? []).map((r) => ({
+          uid: r.uid,
+          name: r.nickname || "群友",
+          first: r.days,
+          second: r.total,
+        }));
 
   /** 饮食和运动按时间混在一起，新的在最上面；null = 要看的数据还在加载。 */
   const rows = mixRows(
@@ -1102,7 +1136,13 @@ export function Feed() {
             </button>
           </div>
           {/* 点「展开全部」才显示柱状图 */}
-          {boardExpanded ? <div ref={chartRef} className="h-52 w-full" /> : null}
+          {boardExpanded && chartRows.length > 0 ? (
+            <BoardChart
+              rows={chartRows}
+              firstName={boardTab === "diet" ? "打卡天数" : "运动天数"}
+              secondName={boardTab === "diet" ? "达标天数" : "运动次数"}
+            />
+          ) : null}
           <div className="flex items-baseline justify-between border-t border-stone-100 px-1 pt-2 dark:border-stone-800">
             <h2 className="text-sm font-semibold">
               {boardTab === "diet" ? "本周打卡榜" : "本周运动榜"}
