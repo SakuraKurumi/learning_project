@@ -92,6 +92,16 @@ function fmtTime(iso: string): string {
   return `${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+/** 催记录的现成话术：点一下填进输入框，可改可自己另写。 */
+const NUDGE_PRESETS = [
+  "今天吃了啥？快记一下，等你打卡呢～",
+  "快交出今天的干饭证据！",
+  "再不记录，体重就要替你保密了哦",
+  "干饭不记录，减脂两行泪！",
+  "今日份餐食还没入账，速速补上～",
+  "打卡一时爽，一直打卡一直爽！",
+];
+
 export function Avatar({ src, name }: { src: string | null; name: string }) {
   if (src) return <img src={src} alt="" className="size-10 shrink-0 rounded-full object-cover" />;
   return (
@@ -781,7 +791,6 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
             <Comments
               targetUid={peerUid}
               dateKey={date}
-              hasEntries={info.entries.length > 0}
               selfView={self}
             />
           )}
@@ -817,13 +826,11 @@ export function Comments({
   targetUid,
   dateKey,
   entryId,
-  hasEntries,
   selfView,
 }: {
   targetUid: string;
   dateKey: string;
   entryId?: string | undefined;
-  hasEntries: boolean;
   selfView?: boolean | undefined;
 }) {
   const { cloud } = useApp();
@@ -845,6 +852,9 @@ export function Comments({
   const highlightId = replyTo?.scrollId ?? null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** 催记录弹窗：开着没有、框里写的字 */
+  const [nudgeOpen, setNudgeOpen] = useState(false);
+  const [nudgeText, setNudgeText] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -945,10 +955,13 @@ export function Comments({
     await post(body);
   }
 
-  /** 一键催记录：发送预置提醒，对方会收到通知。 */
-  async function nudge() {
-    if (busy) return;
-    await post("今天吃了什么？记得来记录一下哦！");
+  /** 发送催记录：话术或自己写的字都会作为一条评论发出，对方会收到通知。 */
+  async function sendNudge() {
+    const body = nudgeText.trim();
+    if (!body || busy) return;
+    await post(body);
+    setNudgeOpen(false);
+    setNudgeText("");
   }
 
   async function pickPhoto(file: File | undefined) {
@@ -1154,9 +1167,11 @@ export function Comments({
   const composerVisible = replyTo ? true : entryMode && canInteract;
 
   if (!entryMode) {
-    // 当天页：按天的只剩「催记录」提醒和改版前的旧评价
-    const nudges = roots.filter((c) => c.body === tcb.NUDGE_TEXT);
-    const old = roots.filter((c) => c.body !== tcb.NUDGE_TEXT);
+    // 当天页：按天的有「催记录」提醒、旧评价，催记录按钮任何时候都能点
+    const nudges = roots.filter(
+      (c) => c.body === tcb.NUDGE_TEXT || NUDGE_PRESETS.includes(c.body),
+    );
+    const old = roots.filter((c) => !nudges.includes(c));
     return (
       <>
         {error && !composerVisible ? <Notice tone="error">{error}</Notice> : null}
@@ -1168,16 +1183,60 @@ export function Comments({
         ) : null}
         {old.length > 0 ? (
           <section className="card mt-4 grid gap-3 p-4">
-            <h2 className="font-semibold">早前的评价（{old.length}）</h2>
+            <h2 className="font-semibold">评价（{old.length}）</h2>
             <ul className="grid gap-4">{old.map((c) => renderThread(c, false))}</ul>
           </section>
         ) : null}
-        {canInteract && !hasEntries && nudges.length === 0 ? (
+        {canInteract ? (
           <section className="card mt-4 p-4">
-            <Button variant="secondary" icon="send" busy={busy} onClick={() => void nudge()}>
+            <Button
+              variant="secondary"
+              icon="send"
+              onClick={() => {
+                setNudgeText("");
+                setNudgeOpen(true);
+              }}
+            >
               催 TA 记录
             </Button>
           </section>
+        ) : null}
+        {nudgeOpen ? (
+          <div
+            className="fixed inset-0 z-50 grid place-items-center bg-stone-950/50 p-4"
+            onClick={() => setNudgeOpen(false)}
+          >
+            <div className="card w-full max-w-sm p-4" onClick={(e) => e.stopPropagation()}>
+              <h2 className="mb-2 font-semibold">催 TA 记录</h2>
+              <div className="flex flex-wrap gap-1.5">
+                {NUDGE_PRESETS.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    className={`chip ${nudgeText === p ? "border-brand-500 text-brand-700 dark:border-brand-500 dark:text-brand-400" : ""}`}
+                    onClick={() => setNudgeText(nudgeText === p ? "" : p)}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+              <textarea
+                className="input mt-2"
+                rows={3}
+                placeholder="也可以自己写一句"
+                value={nudgeText}
+                onChange={(e) => setNudgeText(e.target.value)}
+              />
+              <div className="mt-3 flex justify-end gap-2">
+                <Button variant="ghost" onClick={() => setNudgeOpen(false)}>
+                  取消
+                </Button>
+                <Button icon="send" busy={busy} disabled={!nudgeText.trim()} onClick={() => void sendNudge()}>
+                  发送
+                </Button>
+              </div>
+            </div>
+          </div>
         ) : null}
       </>
     );

@@ -223,7 +223,6 @@ export function EntryDetail({ uid, date, id }: { uid: string; date: string; id: 
           targetUid={uid}
           dateKey={date}
           entryId={id}
-          hasEntries={(info?.entries.length ?? 0) > 0}
           selfView={self}
         />
       </div>

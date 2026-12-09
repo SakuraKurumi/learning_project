@@ -213,7 +213,6 @@ export function SportDetail({ uid, date, id }: { uid: string; date: string; id: 
           targetUid={uid}
           dateKey={c.dateKey}
           entryId={sportCommentKey(c.id)}
-          hasEntries
           selfView={self}
         />
       </div>
