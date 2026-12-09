@@ -65,11 +65,14 @@ export function Lightbox({
   src,
   onClose,
   save,
+  saveLabel,
 }: {
   src: string;
   onClose: () => void;
   /** 给了 = 底部显示「保存」按钮，值是存盘文件名（不带扩展名）。 */
   save?: string | undefined;
+  /** 保存按钮的文字：照片用默认的「保存图片」，头像传「保存头像」。 */
+  saveLabel?: string | undefined;
 }) {
   return (
     <>
@@ -89,7 +92,7 @@ export function Lightbox({
           className="fixed bottom-8 left-1/2 z-50 -translate-x-1/2 rounded-full bg-white px-5 py-2 text-sm font-medium text-stone-900 shadow-lg transition hover:bg-stone-100"
           onClick={() => void saveImage(src, save)}
         >
-          保存头像
+          {saveLabel ?? "保存图片"}
         </button>
       ) : null}
     </>

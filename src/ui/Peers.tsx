@@ -798,6 +798,7 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
         <Lightbox
           src={avatar}
           save={self ? "我的头像" : `${name}的头像`}
+          saveLabel="保存头像"
           onClose={() => setAvatarView(false)}
         />
       ) : null}
