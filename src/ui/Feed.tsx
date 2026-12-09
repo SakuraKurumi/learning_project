@@ -313,11 +313,6 @@ function DietCard({ f }: { f: tcb.FeedItem }) {
         </div>
       </div>
       <div className="text-sm font-medium">{f.title}</div>
-      {f.itemNames.length > 0 ? (
-        <div className="truncate text-xs text-stone-500 dark:text-stone-400">
-          {f.itemNames.join("、")}
-        </div>
-      ) : null}
       {f.notes ? (
         <div className="text-xs text-stone-500 dark:text-stone-400">备注：{f.notes}</div>
       ) : null}
