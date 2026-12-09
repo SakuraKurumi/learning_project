@@ -612,6 +612,28 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
   /** 餐的照片点开看大图（和运动照片共用一个灯箱） */
   const lb = useLightbox();
   const today = dayKey();
+  /** 对方的记录日期集合（TA 的日历标色用）：进页面取近一个月的饮食+运动（2 次轻量查询） */
+  const [peerMarks, setPeerMarks] = useState<{
+    diet: Set<string>;
+    sport: Set<string>;
+  } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    Promise.all([tcb.getPublicFeed(30, peerUid), fetchSportFeed({ uid: peerUid, days: 30 })])
+      .then(([d, s]) => {
+        if (!alive) return;
+        setPeerMarks({
+          diet: new Set(d.map((f) => f.dateKey)),
+          sport: new Set(s.map((c) => c.dateKey)),
+        });
+      })
+      .catch(() => {
+        if (alive) setPeerMarks({ diet: new Set(), sport: new Set() });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [peerUid]);
 
   useEffect(() => {
     let alive = true;
@@ -690,6 +712,9 @@ function PeerDiary({ peerUid, date }: { peerUid: string; date: string }) {
       <DateNav
         date={date}
         today={today}
+        dietMarks={peerMarks?.diet ?? new Set()}
+        sportMarks={peerMarks?.sport ?? undefined}
+        loading={peerMarks === null}
         hrefFor={(d) => href({ name: "peers", uid: peerUid, date: d })}
       />
 
@@ -1114,6 +1139,7 @@ export function Comments({
     <div className={isReply ? "min-w-0 flex-1" : "min-w-0 flex-1"}>
       <div className="text-sm">
         <span className="font-semibold">{c.authorName || "群友"}</span>
+        {isOwner(c.authorUid) ? <OwnerBadge /> : null}
         {isReply && c.body.startsWith("回复 @") ? (
           <span className="text-stone-500 dark:text-stone-400">
             {c.body.slice(0, c.body.indexOf("：") + 1)}

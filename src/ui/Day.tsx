@@ -71,6 +71,9 @@ function MealRow({ entry, onDelete }: { entry: Entry; onDelete: () => void }) {
   );
 }
 
+/** 问候昵称的小缓存：资料保存后最多 5 分钟刷新，不必每次进页面都问云端。 */
+let welcomeNameCache: { name: string; at: number } | null = null;
+
 export function Day({ date }: { date?: string | undefined }) {
   const { entries, goals, removeEntry } = useApp();
   const log = useLogStore();
@@ -87,9 +90,17 @@ export function Day({ date }: { date?: string | undefined }) {
   const displayName = welcomeName || cloud.user?.username || "";
   useEffect(() => {
     const off = onAvatarChange(() => setWelcomeAvatar(getStoredAvatar()));
+    if (!cloud.user) return off; // 未登录/离线：问候不带名字，也不发请求
+    if (welcomeNameCache && Date.now() - welcomeNameCache.at < 5 * 60_000) {
+      setWelcomeName(welcomeNameCache.name);
+      return off;
+    }
     tcb
       .fetchMe()
-      .then((info) => setWelcomeName(info?.nickname || ""))
+      .then((info) => {
+        welcomeNameCache = { name: info?.nickname || "", at: Date.now() };
+        setWelcomeName(info?.nickname || "");
+      })
       .catch(() => {});
     return off;
   }, []);

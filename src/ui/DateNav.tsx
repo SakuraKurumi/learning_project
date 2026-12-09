@@ -1,8 +1,8 @@
 /** 日期导航行：‹ 日期 › 箭头 + 回到今天 + 日历选择图标（弹出原生日历）。 */
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { addDays, dayKey, parseDay, relativeDay } from "../data/dates";
 import { fetchMySportDates } from "../cloud/sport";
-import { Icon } from "./kit";
+import { Icon, Spinner } from "./kit";
 
 /** 运动打卡日期集合的小缓存：5 分钟内反复开关日历不重复取。 */
 let sportDatesCache: { at: number; dates: Set<string> } | null = null;
@@ -21,6 +21,8 @@ async function loadSportDates(): Promise<Set<string>> {
 export function CalendarChip({
   month,
   dietMarks,
+  sportMarks,
+  loading,
   max,
   onPick,
 }: {
@@ -28,23 +30,31 @@ export function CalendarChip({
   month: string;
   /** 有饮食记录的日期集合（红点）。 */
   dietMarks: Set<string>;
+  /** 有运动打卡的日期集合（绿点）：不给 = 取自己的（内部 5 分钟缓存），看别人记录页传对方的数据。 */
+  sportMarks?: Set<string> | undefined;
+  /** 运动标色还在取的路上：弹窗里先转圈。 */
+  loading?: boolean | undefined;
   /** 允许点的最晚日期，通常传今天。 */
   max?: string | undefined;
   /** 选完日期的跳转。 */
   onPick: (date: string) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [sport, setSport] = useState<Set<string> | null>(null);
+  const [ownSport, setOwnSport] = useState<Set<string> | null>(null);
+  // 自己的运动日期：第一次打开才取（5 分钟缓存）；看别人时外层直接给数据，这里不动
+  useEffect(() => {
+    if (!open || sportMarks || loading) return;
+    loadSportDates()
+      .then((dates) => setOwnSport(dates))
+      .catch(() => setOwnSport(new Set()));
+  }, [open, sportMarks, loading]);
+  // loading = 对方的标色还在取的路上：先转圈，也别误用自己的运动日期
+  const effectiveSport = sportMarks ?? (loading ? null : ownSport);
   return (
     <>
       <button
         type="button"
-        onClick={() => {
-          setOpen(true);
-          loadSportDates()
-            .then((dates) => setSport(dates))
-            .catch(() => setSport(new Set()));
-        }}
+        onClick={() => setOpen(true)}
         className="flex items-center gap-1.5 rounded-lg bg-brand-700 px-2.5 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-brand-600 dark:bg-brand-500 dark:text-stone-950 dark:hover:bg-brand-400"
         aria-label="打开日历选择日期"
       >
@@ -57,16 +67,22 @@ export function CalendarChip({
           onClick={() => setOpen(false)}
         >
           <div className="card w-full max-w-xs p-4" onClick={(e) => e.stopPropagation()}>
-            <MonthCalendar
-              month={month}
-              dietMarks={dietMarks}
-              sportMarks={sport ?? new Set()}
-              max={max}
-              onPick={(d) => {
-                setOpen(false);
-                onPick(d);
-              }}
-            />
+            {effectiveSport ? (
+              <MonthCalendar
+                month={month}
+                dietMarks={dietMarks}
+                sportMarks={effectiveSport}
+                max={max}
+                onPick={(d) => {
+                  setOpen(false);
+                  onPick(d);
+                }}
+              />
+            ) : (
+              <div className="grid place-items-center py-4 text-stone-400">
+                <Spinner className="size-5" />
+              </div>
+            )}
           </div>
         </div>
       ) : null}
@@ -143,12 +159,18 @@ export function DateNav({
   date,
   today,
   dietMarks,
+  sportMarks,
+  loading,
   hrefFor,
 }: {
   date: string;
   today: string;
   /** 有饮食记录的日期集合：给了就用统一弹窗月历（红点饮食/绿点运动），不给保持原生日历。 */
-  dietMarks?: Set<string>;
+  dietMarks?: Set<string> | undefined;
+  /** 有运动打卡的日期集合：看别人记录页传对方的数据；不给 = 取自己的。 */
+  sportMarks?: Set<string> | undefined;
+  /** 运动标色还在取的路上：弹窗里先转圈。 */
+  loading?: boolean | undefined;
   /** 给定某个日期，返回跳转链接。 */
   hrefFor: (date: string) => string;
 }) {
@@ -187,6 +209,8 @@ export function DateNav({
           <CalendarChip
             month={date.slice(0, 7)}
             dietMarks={dietMarks}
+            sportMarks={sportMarks}
+            loading={loading}
             max={today}
             onPick={(v) => (location.hash = hrefFor(v))}
           />
