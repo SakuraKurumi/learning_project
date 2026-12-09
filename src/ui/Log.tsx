@@ -312,7 +312,13 @@ export function Log({ date }: { date?: string | undefined }) {
       source,
       ...(text.trim() ? { input: text.trim() } : {}),
       ...(d.confidence ? { confidence: d.confidence } : {}),
-      ...(d.notes ? { notes: d.notes } : {}),
+      // 备注 = 拍照流的「备注（可选）」框里最终的字（估算前打还是估算后打都算数）；
+      // 框是空的才退回估算时带上的备注
+      ...(source === "photo" && text.trim()
+        ? { notes: text.trim() }
+        : d.notes?.trim()
+          ? { notes: d.notes.trim() }
+          : {}),
       ...(main ? { photo: main } : {}),
       ...(extras.length ? { photos: extras } : {}),
     }).then(
